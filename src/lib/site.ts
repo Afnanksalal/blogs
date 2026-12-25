@@ -1,9 +1,9 @@
 export const SITE = {
   url: "https://blogs.afnanksalal.com",
-  name: "Afnan’s notes",
-  title: "Afnan K Salal · notes",
+  name: "Afnan’s blogs",
+  title: "Afnan K Salal · blogs",
   description:
-    "Longer notes from Afnan K Salal on whatever he was building or learning at the time: AI, embedded systems, robotics, OS dev, and the odd detour.",
+    "Longer write-ups from Afnan K Salal on whatever he was building or learning at the time: AI, embedded systems, robotics, OS dev, and the odd detour.",
   author: "Afnan K Salal",
   email: "hello@afnanksalal.com",
   portfolio: "https://www.afnanksalal.com/",

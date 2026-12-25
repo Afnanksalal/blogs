@@ -10,9 +10,9 @@ export async function GET() {
     "",
     `Written by ${SITE.author}. Portfolio: ${SITE.portfolio} · Links: ${SITE.links} · Email: ${SITE.email}`,
     "",
-    `The full text of every note is in ${SITE.url}/llms-full.txt.`,
+    `The full text of every blog is in ${SITE.url}/llms-full.txt.`,
     "",
-    "## Notes",
+    "## Blogs",
     "",
     ...posts.map(
       (post) => `- [${post.data.title}](${SITE.url}/${post.id}/) (${isoDate(post.data.date)}): ${describe(post)}`,

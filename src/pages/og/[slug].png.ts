@@ -15,12 +15,12 @@ export const GET: APIRoute<{ post?: Post }> = async ({ props }) => {
   const png = await renderCard(
     post
       ? {
-          kicker: "afnan’s notes",
+          kicker: "afnan’s blogs",
           title: post.data.title,
           footer: `${formatDate(post.data.date)} · ${readingMinutes(post)} min read · blogs.afnanksalal.com`,
         }
       : {
-          kicker: "notes from the workbench",
+          kicker: "blogs from the workbench",
           title: "Things I wrote down.",
           footer: "Afnan K Salal · blogs.afnanksalal.com",
         },
