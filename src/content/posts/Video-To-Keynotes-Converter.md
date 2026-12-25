@@ -1,9 +1,7 @@
 ---
-title: "Turn Your Videos into Keynotes"
+title: "Getting the Point of a Video Without Watching It"
 date: 2024-06-04
-id: 2
-author: "Afnan K Salal"
-authorGithub: "https://github.com/afnanksalal"
+description: "A small Streamlit app that pulls the audio out of a video, transcribes it with Whisper, summarises it with BART and asks Gemini for keynotes."
 tags:
   - Python
   - Streamlit
@@ -14,69 +12,44 @@ tags:
   - BART
 ---
 
-##  Unlocking the Essence of Your Videos: Building an AI-Powered Video-to-Keynotes Generator
+Long videos are annoying when all you want is the five things they actually said. Lectures, webinars, podcasts, whatever. So I wrote a thing that takes a video and gives me back a transcript, a summary, and a list of keynotes.
 
-In today's information-packed world, video content is everywhere. Whether it's a webinar, a lecture, a podcast, or even a casual conversation, extracting the key points from these videos can be a daunting task. This is where AI comes to the rescue. In this comprehensive blog post, we'll build an intelligent application that can automatically summarize your videos and generate concise keynotes.  Get ready to learn how to harness the power of AI to make your video content more digestible and actionable.
+It's a single Streamlit script. The pipeline is:
 
-###  Why Create a Video-to-Keynotes Generator?
+1. MoviePy pulls the audio out of the uploaded video.
+2. Whisper turns the audio into text.
+3. BART summarises the text.
+4. Gemini Pro writes keynotes from the text.
 
-* **Save Time and Effort:** Manually summarizing long videos can be time-consuming and tedious. Our AI-powered tool will do the heavy lifting for you.
-* **Improved Comprehension:**  Keynotes provide a clear and concise overview of the video's main points, making it easier for viewers to grasp the essential information.
-* **Enhanced Video Engagement:** By extracting keynotes, you can create summaries, highlights, or even transcripts to improve audience engagement.
-* **Unlocking Value from Archived Content:**  Turn your existing video archives into valuable resources by summarizing them for easy access and reference.
+## Setup
 
-###  Project Setup:  Setting the Stage
-
-**1.  Create a Virtual Environment**
-
-First, let's create a virtual environment to keep our project's dependencies separate from other Python projects. Open your terminal and follow these steps:
+Usual virtual environment so it doesn't mess with anything else:
 
 ```bash
 python3 -m venv my_video_env
 source my_video_env/bin/activate
 ```
 
-**2.  Install Required Libraries**
-
-Now, install the necessary Python libraries using `pip`:
+Then:
 
 ```bash
 pip install streamlit transformers moviepy gTTS langchain langchain_google_genai pillow requests toml
 ```
 
-*   **Streamlit:**  A Python library for building interactive web applications. It makes creating data-driven web apps super easy, even for beginners.
-*   **Transformers:**  A library for working with state-of-the-art deep learning models, including those used for text summarization and speech recognition. 
-*   **MoviePy:**  For processing video files and extracting audio.
-*   **LangChain:**  A framework for building and interacting with AI applications.
-*   **LangChain Google GenAI:**  A component of LangChain that lets you use Google Cloud AI models.
-*   **Toml:**  For handling configuration files in TOML format.
+Streamlit is the UI, and it's the reason this is one file instead of a Flask app plus templates. Transformers runs Whisper and BART. MoviePy handles the video. LangChain and `langchain_google_genai` talk to Gemini. `toml` reads the config. gTTS, Pillow and Requests are in there too, even though this script never imports them. It does use `torch`, which isn't in the list, so you'll need that too.
 
-**3. Obtain API Keys**
+## The API key
 
-We'll need an API key for Google Cloud AI:
+Only one this time, for Google Cloud. Sign up at [https://cloud.google.com/](https://cloud.google.com/), enable the AI Platform API, create a service account, get a key.
 
-*   **Google Cloud AI:**
-    *   Sign up for a free trial of Google Cloud Platform ([https://cloud.google.com/](https://cloud.google.com/)).
-    *   Enable the Google Cloud AI Platform API.
-    *   Create a service account and obtain your API key.
-
-**4. Set Up Environment Variables**
-
-To store your API key securely, we'll use environment variables.
-
-1.  **Create a `secrets.toml` File:**  In your project directory, create a file named `secrets.toml`.  This file will store your API key in a structured way. 
-2.  **Add API Keys:** Add your API key to the `secrets.toml` file:
+It goes in a `secrets.toml` in the project folder:
 
 ```toml
 [google]
 api_key = "YOUR_GOOGLE_API_KEY"
 ```
 
-*   Replace `YOUR_GOOGLE_API_KEY` with the actual key you obtained.
-
-**5.  Streamlit UI:  Your Application's Front End**
-
-We'll use Streamlit to create an intuitive user interface for our video-to-keynotes generator. Here's the Streamlit code:
+## The whole app
 
 ```python
 import streamlit as st
@@ -208,199 +181,28 @@ if uploaded_file is not None:
     os.remove(temp_file_path)  # Delete the temporary file
 ```
 
-*   **`st.title("Video to Keynotes Generator")`:**  Sets the title of the Streamlit app.
-*   **`st.file_uploader("Upload a video file", type=["mp4", "avi", "mov"])`:**  Creates a file uploader component that accepts video files with the specified extensions. 
+## What each part is doing
 
-**6.  Video Processing:  From Video to Audio (using MoviePy)**
+The uploader takes mp4, avi or mov. Streamlit hands you bytes, but MoviePy wants a file path, so the bytes get written to a `NamedTemporaryFile` with `delete=False` (otherwise it disappears before MoviePy can open it). MoviePy loads that, grabs the audio track and writes it to `temp_audio.wav`.
 
-The first step is to extract the audio from the uploaded video using MoviePy.
+Transcription is `openai/whisper-large-v3` through the Hugging Face pipeline. If there's a GPU it runs on `cuda:0` in float16, otherwise CPU in float32. It processes the audio in 30 second chunks, 16 at a time. The transcript gets dumped on the page in a `<pre>` block so it keeps its line breaks.
 
-```python
-    # --- Video to Audio ---
-    video_bytes = uploaded_file.read()
+Summarisation is `facebook/bart-large-cnn`. BART can't take a whole lecture in one go, so I slice the transcript into 1000 character pieces, summarise each one to somewhere between 30 and 100 tokens, and join them with blank lines. It's slicing by characters, not sentences, so a chunk can start or end halfway through a word. Lazy, but simple.
 
-    # Create a temporary file for the video
-    with tempfile.NamedTemporaryFile(delete=False) as temp_file:
-        temp_file.write(video_bytes)
-        temp_file_path = temp_file.name
+Keynotes come from `gemini-pro`, capped at 100 output tokens. The transcript gets cut again, into 250 character chunks this time, and each chunk goes to Gemini with a prompt asking for plain text keynotes. No bold or italics, because Gemini loves markdown and I wanted plain text. The prompt also tells it to keep only the family friendly parts and skip anything unwanted or illegal, which is my entire content moderation strategy. If Gemini fails to load or throws on a chunk, the error shows up in the UI and that chunk gets skipped instead of killing the whole run.
 
-    video_clip = VideoFileClip(temp_file_path)
-    audio_stream = video_clip.audio
-    audio_path = "temp_audio.wav"  # Temporary audio file
-    audio_stream.write_audiofile(audio_path)
-```
+The keynotes go on the page one chunk at a time with a `---` between them, and then both temp files get deleted.
 
-*   **`video_bytes = uploaded_file.read()`:** Reads the video file contents into memory.
-*   **`tempfile.NamedTemporaryFile(delete=False)`:**  Creates a temporary file for storing the video data. The `delete=False` option prevents the file from being deleted automatically.
-*   **`video_clip = VideoFileClip(temp_file_path)`:**  Loads the video using MoviePy.
-*   **`audio_stream = video_clip.audio`:** Extracts the audio stream from the video clip.
-*   **`audio_stream.write_audiofile(audio_path)`:**  Saves the audio stream to a temporary WAV file (`temp_audio.wav`).
+A couple of things bug me looking back. It creates a fresh Gemini client for every single chunk, which is pointless. And 250 characters is tiny, so a long video means a lot of Gemini calls and a pile of keynotes that repeat each other.
 
-**7.  Speech Recognition:  Turning Audio into Text**
+## Running it
 
-Now, we'll use the Whisper speech recognition model from Hugging Face to convert the audio into text.
-
-```python
-    # --- Audio Transcription ---
-    device = "cuda:0" if torch.cuda.is_available() else "cpu"
-    torch_dtype = torch.float16 if torch.cuda.is_available() else torch.float32
-    model_id = "openai/whisper-large-v3"
-    
-    model = AutoModelForSpeechSeq2Seq.from_pretrained(
-        model_id, torch_dtype=torch_dtype, low_cpu_mem_usage=True, use_safetensors=True
-    )
-    model.to(device)
-    processor = AutoProcessor.from_pretrained(model_id)
-    pipe = pipeline(
-        "automatic-speech-recognition",
-        model=model,
-        tokenizer=processor.tokenizer,
-        feature_extractor=processor.feature_extractor,
-        max_new_tokens=438,
-        chunk_length_s=30,
-        batch_size=16,
-        return_timestamps=True,
-        torch_dtype=torch_dtype,
-        device=device,
-    )
-    
-    result = pipe(audio_path)
-    transcript = result["text"]
-
-    st.subheader("Transcript")
-    st.markdown(f"<pre>{transcript}</pre>", unsafe_allow_html=True)  # Use markdown for better formatting
-```
-
-*   **Device Selection:** Determines if the model should run on the GPU (if available) or the CPU.
-*   **`AutoModelForSpeechSeq2Seq.from_pretrained`:**  Loads the Whisper model from Hugging Face.
-*   **`AutoProcessor.from_pretrained`:**  Loads the processor associated with the Whisper model.
-*   **`pipeline("automatic-speech-recognition", ...)`:**  Creates a pipeline for automatic speech recognition. 
-*   **`result = pipe(audio_path)`:**  Runs the speech recognition pipeline on the audio file.
-*   **`st.subheader("Transcript")`:**  Displays a subheader for the transcript in the Streamlit UI.
-*   **`st.markdown(f"<pre>{transcript}</pre>", unsafe_allow_html=True)`:**  Displays the transcript in a formatted way using Markdown.
-
-**8.  Summarization:  Extracting the Key Points**
-
-We'll use the BART (Bidirectional Encoder Representations from Transformers) model to create summaries of the transcript.
-
-```python
-    # --- Summarization ---
-    summarizer = transformers_pipeline("summarization", model="facebook/bart-large-cnn")
-    chunk_size = 1000
-    max_length = 100  # You can adjust max_length as needed
-    min_length = 30
-
-    def summarize_chunks(text):
-        """Summarizes text by splitting it into chunks and summarizing each chunk."""
-        chunks = [text[i:i+chunk_size] for i in range(0, len(text), chunk_size)]
-        summaries = []
-        for chunk in chunks:
-            summary = summarizer(chunk, max_length=max_length, min_length=min_length, do_sample=False)[0]['summary_text']
-            summaries.append(summary)
-        return summaries
-
-    summaries = summarize_chunks(transcript)
-    combined_summary = "\n\n".join(summaries)
-
-    st.subheader("Summary")
-    st.markdown(f"<pre>{combined_summary}</pre>", unsafe_allow_html=True)  # Use markdown for better formatting
-```
-
-*   **`transformers_pipeline("summarization", model="facebook/bart-large-cnn")`:**  Creates a pipeline for text summarization using the BART model.
-*   **`summarize_chunks(text)`:**  A function to split the transcript into chunks and summarize each chunk individually.
-*   **`summaries = summarize_chunks(transcript)`:**  Generates summaries for each chunk.
-*   **`combined_summary = "\n\n".join(summaries)`:**  Combines the individual summaries into a single, comprehensive summary.
-*   **`st.subheader("Summary")` and `st.markdown(...)`:**  Displays the summary in the Streamlit UI using Markdown.
-
-**9.  Keynotes Generation:  Using Gemini for Insightful Summaries**
-
-To generate keynotes from the transcript, we'll use the Gemini Pro model from Google Cloud AI. This model is excellent for understanding and extracting key points from text.
-
-```python
-    # --- Keynotes Generation (using Gemini) ---
-    GOOGLE_API_KEY = config["google"]["api_key"]  # Access the API key from config.toml
-
-    def generate_keynotes_from_chunk(transcript_chunk):
-        """Generates keynotes from a single chunk of transcript text."""
-        try:
-            llm = ChatGoogleGenerativeAI(
-                model="gemini-pro",
-                google_api_key=GOOGLE_API_KEY,
-                max_output_tokens=100)
-        except ValueError as e:
-            st.error(f"Error initializing Gemini model: {e}")
-            return None
-
-        message = HumanMessage(
-            content=f"Generate keynotes from the following transcript chunk, also don't use any beautifers like bold, italics, underscore, etc. Keep it plain text:\n\n{transcript_chunk}, also only accept the family friendly parts from the transcript and generate keynotes according to it. skip all unwanted and illegal parts for filtering"
-        )
-        try:
-            response = llm.invoke([message])
-            keynotes = response.content
-            return keynotes
-        except Exception as e:
-            st.error(f"Error generating keynotes: {e}")
-            return None
-
-    chunk_size = 250
-    transcript_chunks = [transcript[i:i+chunk_size] for i in range(0, len(transcript), chunk_size)]
-
-    all_keynotes = []
-    for chunk in transcript_chunks:
-        keynotes = generate_keynotes_from_chunk(chunk)
-        if keynotes:
-            all_keynotes.append(keynotes)
-
-    # --- Display Keynotes in a Formatted Way ---
-    st.subheader("Keynotes")
-    for i, keynotes in enumerate(all_keynotes):
-        st.write(keynotes)
-        st.write("---")  # Add a separator between keynotes
-
-    # --- Cleanup ---
-    os.remove(audio_path)
-    os.remove(temp_file_path)  # Delete the temporary file
-```
-
-*   **`GOOGLE_API_KEY = config["google"]["api_key"]`:**  Retrieves the Google Cloud AI API key from the `secrets.toml` file.
-*   **`generate_keynotes_from_chunk(transcript_chunk)`:**  A function to generate keynotes from a single chunk of transcript text.
-    *   **`ChatGoogleGenerativeAI(model="gemini-pro", ...)`:** Initializes the Gemini Pro model.
-    *   **`HumanMessage`:**  Creates a LangChain message object with a prompt that asks Gemini Pro to generate keynotes from the transcript chunk, ensuring plain text output and filtering out inappropriate content.
-    *   **`response = llm.invoke([message])`:**  Invokes the Gemini Pro model with the prompt.
-*   **Chunk Processing:**  The transcript is divided into chunks, and keynotes are generated for each chunk.
-*   **Displaying Keynotes:**  The generated keynotes are displayed in a formatted way in the Streamlit UI.
-
-**10.  Cleanup**
-
-```python
-    # --- Cleanup ---
-    os.remove(audio_path)
-    os.remove(temp_file_path)  # Delete the temporary file
-```
-
-*   **`os.remove(audio_path)` and `os.remove(temp_file_path)`:**  Deletes the temporary audio file and the temporary video file.
-
-**11.  Running the Streamlit Application**
-
-1.  Save your code in a Python file (e.g., `main.py`).
-2.  Open your terminal and navigate to the directory where your `main.py` file is located.
-3.  Run the Streamlit app:
+Save it as `main.py` and run:
 
 ```bash
 streamlit run main.py
 ```
 
-This will open your Streamlit app in a new browser window. Now you can upload a video, and the app will generate a transcript, summary, and keynotes.
+Streamlit opens it in your browser. Upload a video and you get the transcript, then the summary, then the keynotes.
 
-###  Conclusion
-
-You've successfully created an AI-powered video-to-keynotes generator using Python and Streamlit.  This application can help you quickly and effectively extract the most important information from your video content.
-
-**Next Steps:**
-
-*   **Customize the App:**  You can customize the UI, add more features, or integrate the keynotes generation into other workflows.
-*   **Explore Different Models:**  Experiment with different language models for summarization and keynotes generation to see which ones work best for your needs.
-*   **Deployment:**  Deploy your Streamlit app to a web server (like Heroku or Streamlit Cloud) to make it accessible to others.
-
-This project demonstrates the incredible power of AI for summarizing and analyzing video content.  Enjoy exploring the possibilities!
----
+The summary and the keynotes are basically two answers to the same question. BART gives you a squashed version of what was said, Gemini gives you a list. If I touched it again I'd try other models for both steps and see which actually pulls out the right points, then put it on Streamlit Cloud so other people could use it.

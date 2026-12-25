@@ -1,9 +1,7 @@
 ---
-title: "Building a Video Generator"
+title: "I Made a Video Generator Out of Flask, Stable Diffusion and a Robot Voice"
 date: 2024-06-03
-id: 1
-author: "Afnan K Salal"
-authorGithub: "https://github.com/afnanksalal"
+description: "Text or an image goes in, three Stable Diffusion frames and a gTTS voiceover come out, glued into a video with MoviePy. All in one Flask app."
 tags:
   - Python
   - Flask
@@ -13,98 +11,61 @@ tags:
   - Stable Diffusion
 ---
 
-## Building a Video Generator from Scratch: A Comprehensive Guide
+I wanted to see if I could make a "video generator" with nothing fancy. No video model. Just stuff I could already call from Python.
 
-Welcome to the exciting world of video generation! In this in-depth blog post, we'll embark on a journey to build our own video generator from the ground up. We'll be using powerful AI tools like Stable Diffusion for image creation and Google Cloud AI for object detection and description, all powered by the Flask web framework. 
+The idea:
 
-This guide is perfect for beginners, and we'll break down every step, explaining the code, the technologies involved, and the magic behind making it all work.
+- You give it some text, or you upload an image.
+- If it's an image, Gemini Pro Vision tells me what's in it and writes a short description.
+- Stable Diffusion makes three images from that description.
+- gTTS reads the description out loud.
+- MoviePy glues the three images and the audio into an MP4.
 
-**What You'll Learn**
+Flask holds it all together. That's the whole thing. Calling it a video generator is generous, it's a slideshow with a voiceover, but it does spit out a video file.
 
-*   **Setting Up a Flask Project:**  We'll create a basic Flask application to serve our video generator.
-*   **Integrating Google Cloud AI:**  Leveraging Google Cloud AI's Vision API to analyze images.
-*   **Stable Diffusion for Image Generation:**  Using Stable Diffusion to create stunning images from textual prompts.
-*   **Text-to-Speech with gTTS:**  Converting text into audio using Google's Text-to-Speech API.
-*   **Video Editing with MoviePy:** Combining images and audio into a cohesive video.
-*   **Designing User Interfaces with HTML:**  Creating user-friendly forms for text and image input.
-*   **Deployment:**  Making your video generator accessible online.
+## Setup
 
-### Let's Get Started!
+Virtual environment first, because I don't want this fighting my other Python projects:
 
-**1. Project Setup: Your First Steps**
+```bash
+python3 -m venv my_video_env
+```
 
-**1.1 Create a Virtual Environment**
+```bash
+source my_video_env/bin/activate
+```
 
-A virtual environment helps us manage project dependencies separately, ensuring that our video generator project doesn't conflict with other Python projects.
-
-1.  Open your terminal and create a new virtual environment:
-    ```bash
-    python3 -m venv my_video_env
-    ```
-    *   `python3 -m venv`:  This command uses the `venv` module to create a virtual environment.
-    *   `my_video_env`:  This is the name of our virtual environment. You can choose a different name.
-
-2.  Activate the virtual environment:
-    ```bash
-    source my_video_env/bin/activate
-    ```
-    *   `source`: This command runs a script from the specified path.
-    *   `my_video_env/bin/activate`: This is the path to the activation script for our virtual environment.
-
-**1.2 Install Required Libraries**
-
-Now, let's install the necessary libraries for our project. We'll use `pip`, the package installer for Python.
+Then the libraries:
 
 ```bash
 pip install flask moviepy gTTS langchain langchain_google_genai pillow requests
 ```
 
-*   **Flask:**  Web framework for building our application.
-*   **MoviePy:** For video editing and combining images and audio.
-*   **gTTS:**  Text-to-speech conversion.
-*   **LangChain:**  A framework for building and interacting with AI applications.
-*   **LangChain Google GenAI:**  A component of LangChain that allows us to use Google Cloud AI models.
-*   **Pillow:**  Image processing and manipulation.
-*   **Requests:** Making API calls.
+Flask for the web part, MoviePy for the video, gTTS for the voice, LangChain plus `langchain_google_genai` to talk to Gemini, Pillow to open the images, and Requests to hit the Hugging Face API. The code also uses `python-dotenv`, which isn't in that list, so install that too.
 
-**2. Securely Handling API Keys**
+## API keys
 
-**2.1 Obtaining API Keys**
+Two keys. One from Google Cloud ([https://cloud.google.com/](https://cloud.google.com/)), where you enable the AI Platform API and create a service account. One from Hugging Face ([https://huggingface.co/](https://huggingface.co/)), where you grab an API token for the Stable Diffusion model on the [model hub](https://huggingface.co/models).
 
-We'll need API keys from two services: Google Cloud AI and Hugging Face.
+They go in a `.env` file in the project folder:
 
-*   **Google Cloud AI:**
-    *   Sign up for a free trial of Google Cloud Platform ([https://cloud.google.com/](https://cloud.google.com/)).
-    *   Enable the Google Cloud AI Platform API.
-    *   Create a service account and get your API key.
+```
+GOOGLE_API_KEY=YOUR_GOOGLE_API_KEY
+HUG_API_KEY=YOUR_HUGGING_FACE_API_KEY
+```
 
-*   **Hugging Face:**
-    *   Sign up for a Hugging Face account ([https://huggingface.co/](https://huggingface.co/)).
-    *   Find the Stable Diffusion model on the Hugging Face model hub ([https://huggingface.co/models](https://huggingface.co/models)) and get your API token.
+And get loaded with:
 
-**2.2 Setting Up Environment Variables**
+```python
+from dotenv import load_dotenv
+load_dotenv() 
+```
 
-To store our API keys securely, we'll use environment variables.
+## The pages
 
-1.  Create a `.env` file in your project directory.
-2.  Add the following lines to your `.env` file:
-    ```
-    GOOGLE_API_KEY=YOUR_GOOGLE_API_KEY
-    HUG_API_KEY=YOUR_HUGGING_FACE_API_KEY
-    ```
-    *   Replace `YOUR_GOOGLE_API_KEY` and `YOUR_HUGGING_FACE_API_KEY` with the actual API keys you obtained.
+Four HTML templates, all Bootstrap, all with the same header and footer copy-pasted because I didn't bother with Jinja inheritance.
 
-3.  Make sure your environment variables are loaded using the `dotenv` package:
-    ```python
-    from dotenv import load_dotenv
-    load_dotenv() 
-    ```
-
-**3. HTML Templates: Designing User Interfaces**
-
-Now, we'll create the HTML templates that will form the user interface of our video generator.
-
-**3.1 `index.html` (Main Landing Page)**
+`index.html` is the landing page. Two cards, "Text to Video" and "Image to Video", each with a Proceed button. There's a Font Awesome script tag at the bottom; swap `your-fontawesome-kit-id` for your actual kit ID or the icons won't show.
 
 ```html
 <!DOCTYPE html>
@@ -173,12 +134,9 @@ Now, we'll create the HTML templates that will form the user interface of our vi
 </html>
 ```
 
-*   **Bootstrap:** This template uses Bootstrap ([https://getbootstrap.com/](https://getbootstrap.com/)) to provide a nice-looking and responsive layout. Make sure to include the Bootstrap CSS file in your `index.html` (replace `your-fontawesome-kit-id` with your actual kit ID).
-*   **Navigation Links:** The header includes links for "Get Started" and "Help."
-*   **Content Options:**  This template presents two options for video generation: "Text to Video" and "Image to Video."
-*   **Buttons:**  Buttons are used to navigate to the respective pages (`text-to-video` and `image-to-video`).
+Yes, there's a Terms of Service link that goes nowhere. It felt official.
 
-**3.2 `text-to-video.html` (Text Input Form)**
+`text-to-video.html` is one textarea called `textInput` that POSTs to `/text-to-video`:
 
 ```html
 <!DOCTYPE html>
@@ -227,10 +185,7 @@ Now, we'll create the HTML templates that will form the user interface of our vi
 </html>
 ```
 
-*   **Form Action:** The form submits data to the `/text-to-video` route using the `POST` method.
-*   **Text Input:** The user enters their text description into the `textarea` field (named `textInput`).
-
-**3.3 `image-to-video.html` (Image Upload Form)**
+`image-to-video.html` is a file upload that POSTs to `/image-to-video`. The `enctype="multipart/form-data"` part matters. Forget it and Flask never sees the file.
 
 ```html
 <!DOCTYPE html>
@@ -284,10 +239,7 @@ Now, we'll create the HTML templates that will form the user interface of our vi
 </html>
 ```
 
-*   **Form Action:** The form submits data to the `/image-to-video` route using the `POST` method. The `enctype="multipart/form-data"` is essential for handling file uploads.
-*   **File Input:** The user selects an image file using the `input type="file"`.
-
-**3.4 `player.html` (Video Player)**
+`player.html` shows the video, a download button, and whatever Gemini said about the image through `{{ object_detected }}` and `{{ object_description }}`:
 
 ```html
 <!DOCTYPE html>
@@ -344,13 +296,9 @@ Now, we'll create the HTML templates that will form the user interface of our vi
 </html>
 ```
 
-*   **Video Player:** The `<video>` tag displays the generated video.
-*   **Download Button:** A button allows users to download the video.
-*   **Object Information:**  The detected objects and their descriptions are displayed here, using Jinja templating (`{{ object_detected }}` and `{{ object_description }}`).
+## main.py
 
-**4. Python Code: The Heart of Your Video Generator**
-
-Now, let's delve into the core of our application, the `main.py` file.
+Here's the whole backend in one go:
 
 ```python
 from flask import Flask, render_template, request, redirect, url_for
@@ -602,440 +550,38 @@ if __name__ == '__main__':
     app.run(host='0.0.0.0', port=80)
 ```
 
-**4.1  Initializing the Flask Application**
+## How it actually works
 
-```python
-from flask import Flask, render_template, request, redirect, url_for
-import os
+The Gemini side is two prompts against `gemini-pro-vision`, capped at 100 output tokens. `detect_object` asks for just the object's name ("if it's a laptop return laptop, don't make things up", because it absolutely will make things up). `get_inference` asks for a short description of the image. Both write their answers to text files in `static/output` so the player page can read them back later.
 
-app = Flask(__name__)
+`generate_image` is where the "video" part gets faked. It hits the Hugging Face Stable Diffusion 2.1 endpoint three times with the same description: once as-is, once with `dramatic,` stuck in front, once with `A photorealistic,`. Three slightly different pictures of the same thing. That's my scene variety.
+
+The checks in there exist because the API doesn't always give you an image. Sometimes it gives you an error body. So if the response is under 100 bytes, or Pillow can't open it, I print the error and bail. Crude, but it beats crashing on garbage bytes.
+
+`generate_audio` is gTTS reading the description in English. It sounds exactly like you expect.
+
+`generate_video` checks all three images exist, loads the MP3, cuts it into three equal chunks, and shows each image for the length of one chunk. Then it concatenates the three clips, puts the full audio back on top, and writes the MP4 at 1 fps. One frame per second is plenty when the picture never moves.
+
+The routes are boring. `/text-to-video` uses your text as the description and skips Gemini entirely. `/image-to-video` saves the upload as `temp_image.jpg`, runs both Gemini prompts, then does the same image, audio and video steps. Both redirect to `/videoplayer`, which reads the two text files and renders the player.
+
+Looking at it now, there are things I'd fix. Every output goes to the same fixed filename, so two people using it at once would overwrite each other's video. The text route never writes the description files, so the player shows whatever the last image upload left behind. Those `for obj in ...: f.write(obj)` loops are writing a string one character at a time, which works, but why.
+
+## Running it
+
+From the folder with `main.py`:
+
+```bash
+flask run
 ```
 
-*   **`Flask(__name__)`:** Creates a Flask application instance. The `__name__` variable is used to specify the current module, which Flask needs to determine the application's root directory.
+or
 
-**4.2  Loading API Keys**
-
-```python
-# Load API keys
-load_dotenv()
-
-# Set the API keys
-GOOGLE_API_KEY = os.environ.get('GOOGLE_API_KEY')
-hug_api_key = os.environ.get("HUG_API_KEY")
+```bash
+python main.py
 ```
 
-*   **`load_dotenv()`:**  Loads environment variables from the `.env` file we created earlier, making the API keys accessible.
-*   **`os.environ.get('GOOGLE_API_KEY')` and `os.environ.get("HUG_API_KEY")`:**  Retrieves the values of the environment variables `GOOGLE_API_KEY` and `HUG_API_KEY`, respectively.
+`flask run` gives you the dev server on `http://127.0.0.1:5000/`. `python main.py` goes through the `app.run` at the bottom, which binds to port 80 on all interfaces, so open `http://127.0.0.1/` instead (and you might need admin rights for port 80).
 
-**4.3  Setting Up Stable Diffusion**
+Pick Text to Video or Image to Video, hit Proceed, give it text or an image, click Generate Video, and wait. It redirects you to the player when it's done.
 
-```python
-API_URL = "https://api-inference.huggingface.co/models/stabilityai/stable-diffusion-2-1"
-headers = {"Authorization": f"Bearer {hug_api_key}"}
-```
-
-*   **`API_URL`:**  The URL for the Hugging Face Stable Diffusion API.
-*   **`headers`:**  A dictionary containing the authorization header with the Hugging Face API token.
-
-**4.4  Initializing Google Cloud AI**
-
-```python
-# Initialize model to get inference from the image
-llm = ChatGoogleGenerativeAI(model="gemini-pro-vision", google_api_key=GOOGLE_API_KEY, max_output_tokens=100)
-```
-
-*   **`ChatGoogleGenerativeAI`:** This class, from the `langchain_google_genai` module, is used to access Google Cloud AI's text-to-image and vision models.
-*   **`model="gemini-pro-vision"`:** Specifies the Google Gemini Pro vision model for object detection and image description.
-*   **`google_api_key=GOOGLE_API_KEY`:** Provides the Google Cloud AI API key.
-*   **`max_output_tokens=100`:** Sets the maximum number of tokens for the model's response.
-
-**4.5  Configuring Allowed File Extensions**
-
-```python
-# Configure allowed upload extensions
-ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg'}
-```
-
-*   **`ALLOWED_EXTENSIONS`:** A set containing the allowed file extensions for image uploads.
-
-**4.6  Defining File Paths**
-
-```python
-# Define paths
-output_path = os.path.join('static', 'output')
-image_save_path = os.path.join(output_path, 'gen_image1.jpg')
-image1_save_path = os.path.join(output_path, 'gen_image2.jpg')
-image2_save_path = os.path.join(output_path, 'gen_image3.jpg')
-audio_save_path = os.path.join(output_path, 'gen_audio.mp3')
-video_save_path = os.path.join(output_path, 'gen_video.mp4')
-```
-
-*   **`output_path`:**  The path to the directory where generated files (images, audio, and video) will be saved.
-*   **Other paths:**  Paths for individual files within the `output` directory.
-
-**4.7  `allowed_file` Function**
-
-```python
-# Function to check allowed file extensions
-def allowed_file(filename):
-    return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
-```
-
-*   **`allowed_file`:** This function checks if a filename has a valid extension (i.e., `png`, `jpg`, or `jpeg`).
-
-**4.8  `detect_object` Function**
-
-```python
-# Function to detect object from the image
-def detect_object(img_path):
-    message = HumanMessage(content=[
-        {
-            "type": "text",
-            "text": "detect the object in the image, just return the detected objects name, for example if it's a laptop return laptop, don't make things up"
-        },
-        {
-            "type": "image_url",
-            "image_url": img_path
-        },
-    ])
-    response = llm.invoke([message])
-    return response.content
-```
-
-*   **`detect_object`:** This function uses the Google Gemini Pro vision model to detect objects in an image.
-    *   **`HumanMessage`:**  Creates a LangChain message object with the prompt "detect the object in the image..." and the image URL.
-    *   **`llm.invoke`:**  Invokes the Google Gemini Pro vision model with the message, sending the image and the prompt.
-    *   **`response.content`:** Returns the model's response containing the detected objects.
-
-**4.9  `get_inference` Function**
-
-```python
-# Function to get inference from the image
-def get_inference(img_path):
-    message = HumanMessage(content=[
-        {
-            "type": "text",
-            "text": "what's in this image, give a short detail on the image"
-        },
-        {
-            "type": "image_url",
-            "image_url": img_path
-        },
-    ])
-    response = llm.invoke([message])
-    return response.content
-```
-
-*   **`get_inference`:**  This function obtains a textual description of an image using the Google Gemini Pro vision model.
-    *   **`HumanMessage`:**  Creates a LangChain message object with the prompt "what's in this image..." and the image URL.
-    *   **`llm.invoke`:**  Invokes the Google Gemini Pro vision model with the message, sending the image and the prompt.
-    *   **`response.content`:** Returns the model's response containing a description of the image.
-
-**4.10  `query` Function**
-
-```python
-# Function to generate image from response
-def query(payload):
-    response = requests.post(API_URL, headers=headers, json=payload)
-    if response.status_code != 200:
-        print(f"Error: API request failed with status code {response.status_code}")
-        print(f"Response: {response.text}")
-    return response.content
-```
-
-**4.11  `generate_image` Function**
-
-```python
-def generate_image(detect_object):
-    try:
-        print(f"Generating images for: {detect_object}")
-
-        # First image
-        image_bytes = query({"inputs": detect_object})
-        print(f"First image bytes length: {len(image_bytes)}")
-        if len(image_bytes) < 100:
-            print(f"Error: Received invalid image data for the first image.")
-            return
-
-        try:
-            image = Image.open(io.BytesIO(image_bytes))
-            image.save(image_save_path)
-        except UnidentifiedImageError as e:
-            print(f"Error: Cannot identify the first image file. Details: {e}")
-            return
-
-        # Second image
-        image_bytes = query({"inputs": f'dramatic,{detect_object}'})
-        print(f"Second image bytes length: {len(image_bytes)}")
-        if len(image_bytes) < 100:
-            print(f"Error: Received invalid image data for the second image.")
-            return
-
-        try:
-            image1 = Image.open(io.BytesIO(image_bytes))
-            image1.save(image1_save_path)
-        except UnidentifiedImageError as e:
-            print(f"Error: Cannot identify the second image file. Details: {e}")
-            return
-
-        # Third image
-        image_bytes = query({"inputs": f'A photorealistic,{detect_object}'})
-        print(f"Third image bytes length: {len(image_bytes)}")
-        if len(image_bytes) < 100:
-            print(f"Error: Received invalid image data for the third image.")
-            return
-
-        try:
-            image2 = Image.open(io.BytesIO(image_bytes))
-            image2.save(image2_save_path)
-        except UnidentifiedImageError as e:
-            print(f"Error: Cannot identify the third image file. Details: {e}")
-            return
-
-    except Exception as e:
-        print(f"Unexpected error occurred: {e}")
-```
-
-*   **`generate_image`:** This function is responsible for generating three images using Stable Diffusion. 
-    *   **`query`:**  This function (which we'll look at shortly) sends a request to the Stable Diffusion API with a prompt and receives image data. 
-    *   **`Image.open(io.BytesIO(image_bytes))`:** Opens the image data received from the API.
-    *   **`image.save(image_save_path)`:** Saves the generated image to a file. 
-    *   **`try-except` blocks:** Error handling to catch potential issues with image loading.
-    *   **Style Variations:** This function generates three images with different styles: the first image is generated directly from the prompt, the second image adds a "dramatic" style, and the third image uses a "photorealistic" style.
-
-**4.12  `query` Function (Stable Diffusion API Call)**
-
-```python
-# Function to generate image from response
-def query(payload):
-    response = requests.post(API_URL, headers=headers, json=payload)
-    if response.status_code != 200:
-        print(f"Error: API request failed with status code {response.status_code}")
-        print(f"Response: {response.text}")
-    return response.content
-```
-
-*   **`query`:** This function makes the actual request to the Hugging Face Stable Diffusion API.
-    *   **`requests.post(API_URL, headers=headers, json=payload)`:**  Sends a POST request to the Stable Diffusion API.
-        *   **`API_URL`:**  The API endpoint.
-        *   **`headers`:**  The authorization header (containing the Hugging Face API token).
-        *   **`json=payload`:** The prompt for image generation is sent as JSON data.
-    *   **`response.status_code != 200`:**  Checks if the API request was successful. If not, an error message is printed.
-    *   **`response.content`:**  Returns the image data from the API response.
-
-**4.13  `generate_audio` Function**
-
-```python
-# Function to convert text to speech
-def generate_audio(object_description):
-    tts = gTTS(object_description, lang='en')
-    tts.save(audio_save_path)
-```
-
-*   **`generate_audio`:** This function converts text into speech using the gTTS library.
-    *   **`gTTS(object_description, lang='en')`:**  Creates a `gTTS` object with the text to convert (`object_description`) and the language (`en` for English).
-    *   **`tts.save(audio_save_path)`:** Saves the generated speech as an MP3 file.
-
-**4.14  `generate_video` Function**
-
-```python
-# Function for generating video
-def generate_video():
-    # Check if images exist
-    if not (os.path.exists(image_save_path) and os.path.exists(image1_save_path) and os.path.exists(image2_save_path)):
-        print("Error: One or more image files are missing.")
-        return None
-
-    # Load audio
-    audio = AudioFileClip(audio_save_path)
-    # Split audio
-    avg_duration = audio.duration / 3
-    audio1 = audio.subclip(0, avg_duration)
-    audio2 = audio.subclip(avg_duration, 2 * avg_duration)
-    audio3 = audio.subclip(2 * avg_duration, audio.duration)
-    # Load images
-    image1 = ImageSequenceClip([image_save_path], durations=[audio1.duration])  # Set duration for each image
-    image2 = ImageSequenceClip([image1_save_path], durations=[audio2.duration])
-    image3 = ImageSequenceClip([image2_save_path], durations=[audio3.duration])
-    # Combine images
-    final_clip = concatenate_videoclips([image1, image2, image3], method="compose")
-    # Set audio to video clips
-    final_clip = final_clip.set_audio(audio)
-    # Write the final video
-    final_clip.write_videofile(video_save_path, fps=1)
-    return video_save_path
-```
-
-*   **`generate_video`:** This function combines the generated images and audio into a video using MoviePy.
-    *   **File Check:**  Ensures that all three generated images exist before proceeding.
-    *   **Audio Loading:** Loads the generated audio file.
-    *   **Audio Splitting:**  Divides the audio into three equal segments to match the three images.
-    *   **Image Loading:** Creates `ImageSequenceClip` objects for each image, setting the duration of each image to match the corresponding audio segment.
-    *   **Video Concatenation:** Combines the three image clips using `concatenate_videoclips`.
-    *   **Setting Audio:**  Attaches the audio to the video clips.
-    *   **Video Writing:** Writes the final video to a file.
-
-**4.15  Flask Routes: Handling User Requests**
-
-**4.15.1  `index` Route**
-
-```python
-@app.route('/')
-def index():
-    return render_template('index.html')
-```
-
-*   **`@app.route('/')`:**  This decorator registers the `index` function as the handler for the root route (`/`). 
-*   **`return render_template('index.html')`:**  Renders the `index.html` template, which is our main landing page.
-
-**4.15.2  `text-to-video` Route**
-
-```python
-@app.route('/text-to-video', methods=['GET', 'POST'])
-def text_to_video():
-    if request.method == 'POST':
-        # Get the text data from the request
-        text_data = request.form['textInput']  # Assuming the text input has id "textInput"
-
-        # Process the text data
-        object_description = text_data  # Use the text as the description
-        generate_image(object_description)
-        generate_audio(object_description)
-        video_save_path = generate_video()
-        return redirect(url_for('videoplayer', source='text'))
-
-    return render_template('text-to-video.html')
-```
-
-*   **`@app.route('/text-to-video', methods=['GET', 'POST'])`:**  Registers the `text_to_video` function as the handler for the `/text-to-video` route. It handles both GET and POST requests.
-*   **`if request.method == 'POST'`:**  If the request is a POST request (i.e., the form has been submitted), process the data.
-    *   **`request.form['textInput']`:**  Retrieves the text description submitted by the user from the form.
-    *   **`generate_image`:** Generates images based on the text description.
-    *   **`generate_audio`:**  Creates audio from the text description.
-    *   **`generate_video`:**  Combines the images and audio into a video.
-    *   **`redirect(url_for('videoplayer', source='text'))`:**  Redirects the user to the `/videoplayer` route, passing information about the source of the video ("text").
-*   **`return render_template('text-to-video.html')`:**  Renders the `text-to-video.html` template if the request is a GET request.
-
-**4.15.3  `image-to-video` Route**
-
-```python
-@app.route('/image-to-video', methods=['GET', 'POST'])
-def image_to_video():
-    if request.method == 'POST':
-        # Check if the post request has the file part
-        if 'file' not in request.files:
-            return "No file part"
-        file = request.files['file']
-        # If user does not select file, browser also
-        # submit an empty part without filename
-        if file.filename == '':
-            return "No selected file"
-        if file and allowed_file(file.filename):
-            file_path = os.path.join(app.static_folder, 'uploads', 'temp_image.jpg')
-            file.save(file_path)
-            # Process image with AI functions
-            object_detected = detect_object(file_path)
-            object_description = get_inference(file_path)
-
-            # Save detected objects to gen_keyword.txt
-            keywords_file_path = os.path.join(app.static_folder, 'output', 'gen_keyword.txt')
-            with open(keywords_file_path, 'w') as f:
-                for obj in object_detected:
-                    f.write(obj)
-
-            description_file_path = os.path.join(app.static_folder, 'output', 'gen_desc.txt')
-            with open(description_file_path, 'w') as f:
-                for obj in object_description:
-                    f.write(obj)
-
-            generate_image(object_description)
-            generate_audio(object_description)
-            video_save_path = generate_video()
-            return redirect(url_for('videoplayer', source='image'))
-
-    return render_template('image-to-video.html')
-```
-
-*   **`@app.route('/image-to-video', methods=['GET', 'POST'])`:**  Registers the `image_to_video` function as the handler for the `/image-to-video` route.
-*   **`if request.method == 'POST'`:**  If the request is a POST request (i.e., the form has been submitted with an image file), process the data.
-    *   **`if 'file' not in request.files:`:**  Checks if the form includes an uploaded file.
-    *   **`file = request.files['file']`:**  Retrieves the uploaded file from the form.
-    *   **`if file and allowed_file(file.filename)`:**  Checks if a file was uploaded and if it has a valid extension.
-    *   **`file.save(file_path)`:** Saves the uploaded image to a temporary file.
-    *   **`object_detected = detect_object(file_path)`:**  Detects objects in the uploaded image using the `detect_object` function.
-    *   **`object_description = get_inference(file_path)`:**  Gets a description of the uploaded image using the `get_inference` function.
-    *   **Saving Keywords and Description:**  Saves the detected objects and description to files (`gen_keyword.txt` and `gen_desc.txt`) to be used later.
-    *   **`generate_image`:**  Generates images based on the text description.
-    *   **`generate_audio`:**  Creates audio from the text description.
-    *   **`generate_video`:**  Combines the images and audio into a video.
-    *   **`redirect(url_for('videoplayer', source='image'))`:** Redirects the user to the `/videoplayer` route, passing information about the source of the video ("image").
-*   **`return render_template('image-to-video.html')`:**  Renders the `image-to-video.html` template if the request is a GET request.
-
-**4.15.4  `videoplayer` Route**
-
-```python
-@app.route('/videoplayer')
-def videoplayer():
-    # Read detected keywords from gen_keywords.txt
-    keywords_file_path = os.path.join(app.static_folder, 'output', 'gen_keyword.txt')
-    try:
-        with open(keywords_file_path, 'r') as f:
-            object_detected = f.read()
-    except FileNotFoundError:
-        object_detected = "No objects detected"
-
-    description_file_path = os.path.join(app.static_folder, 'output', 'gen_desc.txt')
-    try:
-        with open(description_file_path, 'r') as f:
-            object_description = f.read()
-    except FileNotFoundError:
-        object_description = "No description available"
-
-    return render_template('player.html', object_detected=object_detected, object_description=object_description)
-```
-
-*   **`@app.route('/videoplayer')`:**  Registers the `videoplayer` function as the handler for the `/videoplayer` route.
-*   **Reading Keywords and Description:** Reads the detected objects and description from the saved files.
-*   **`return render_template('player.html', object_detected=object_detected, object_description=object_description)`:**  Renders the `player.html` template, passing the detected objects and description to the template.
-
-**4.16  Running the Flask Application**
-
-1.  Open your terminal and navigate to the directory where your `main.py` file is located.
-2.  Run the Flask app using either of these commands:
-    ```bash
-    flask run
-    ```
-    or
-    ```bash
-    python main.py
-    ```
-    *   This will start the Flask development server, which will usually run on `http://127.0.0.1:5000/`.
-
-**5. Using Your Video Generator**
-
-1.  Open your web browser and visit `http://127.0.0.1:5000/`.
-2.  You'll see the main landing page (`index.html`) with the options for "Text to Video" and "Image to Video."
-3.  **Text to Video:**
-    *   Click "Proceed" under "Text to Video."
-    *   Enter a text description in the form on the `text-to-video.html` page.
-    *   Click "Generate Video."
-4.  **Image to Video:**
-    *   Click "Proceed" under "Image to Video."
-    *   Upload an image using the form on the `image-to-video.html` page.
-    *   Click "Generate Video."
-5.  The application will generate a video based on your input and redirect you to the `/videoplayer` route to view the generated video.
-
-### Conclusion
-
-You've successfully built a video generator using Flask, Google Cloud AI, Stable Diffusion, gTTS, and MoviePy. This application allows you to turn your words and images into dynamic, engaging videos.
-
-**What's Next?**
-
-This is just the beginning of your video generation journey. Consider these enhancements:
-
-*   **Customization:** Experiment with different Stable Diffusion prompts to explore diverse styles and aesthetics for your videos.
-*   **Advanced Features:**  Implement features like background music, transitions between scenes, text overlays, and more.
-*   **Deployment:**  Deploy your application to a web server (like Heroku or AWS) so you can share your video generator with others.
-
-I hope this in-depth guide has equipped you with the knowledge and tools to start creating incredible videos. Happy generating!
----
+What comes out is three AI images, a robot voice, and a 1 fps MP4. If I picked it back up, background music and some transitions between the images would be the first things I'd add, then actually deploying it somewhere so other people could use it.

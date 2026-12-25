@@ -1,9 +1,7 @@
 ---
-title: "Hosting Onion v3 Websites on SaaS Platforms"
+title: "Putting a .onion Site on Koyeb and Render"
 date: 2025-04-07
-id: 8
-author: "Afnan K Salal"
-authorGithub: "https://github.com/afnanksalal"
+description: "Running a Tor v3 onion service inside a Docker container on a SaaS host, with a vanity address from mkp224o, and what to watch out for."
 tags:
   - Tor
   - Onion v3
@@ -14,54 +12,27 @@ tags:
   - Security
 ---
 
-## **Hosting Onion v3 Websites on SaaS Platforms**
+The usual way to host an onion site is to set up a server, install Tor, edit `torrc` and babysit it. I'd rather skip the server part and just throw it at a SaaS platform like Koyeb or Render as a Docker container.
 
-### **1. Introduction to Tor and Onion Services**
+That works. There are a few catches.
 
-The Tor network provides anonymity and privacy by routing internet traffic through a distributed network of relays.  This makes it difficult to trace the origin or destination of the traffic. A key feature of Tor is its support for Onion Services (formerly known as Hidden Services). Onion Services allow users to host websites and other services that are only accessible through the Tor network, adding an extra layer of privacy and security.
+## Quick Tor refresher
 
-#### **1.1 The Power of Anonymity: Tor's Role**
+Tor routes your traffic through a chain of volunteer relays, encrypting it along the way, so nobody watching the network can easily tell who's talking to whom. Onion services (they used to be called hidden services) flip that around: you host something that's only reachable through Tor. There's no public IP or domain. The `.onion` address is derived from the service's public key, which makes it much harder to censor or trace back to you.
 
-Tor shields users from network surveillance by encrypting and routing their traffic through a series of volunteer-operated relays. This masks the user's IP address and makes it difficult for eavesdroppers to monitor their online activities.  Tor is essential for activists, journalists, whistleblowers, and anyone who values their online privacy.
+## Why v3
 
-#### **1.2 Onion Services: Anonymous Hosting**
+v2 addresses are dead. The Tor Project deprecated them in October 2021, and they had real problems, collision attacks included.
 
-Onion Services allow individuals and organizations to host websites, chat servers, and other services anonymously. These services are identified by a `.onion` address, which is cryptographically derived from the service's public key. Unlike regular websites, Onion Services don't rely on publicly visible IP addresses or domain names, making them much harder to censor or track.
+v3 addresses are 56 characters long, something like `exampleabc123defghi456jklmno789pqrstu012vwxyz.onion`. That gives you 2<sup>224</sup> possible addresses, so collisions stop being a realistic worry. Under the hood it's Curve25519, SHA3 and Ed25519, and the address carries a checksum to keep it honest. When someone pastes it into Tor Browser, Tor does its rendezvous dance and connects them to your service.
 
-### **2. Onion v3: Evolution and Security**
+They're not exactly memorable though. That's what vanity addresses are for, and that's where `mkp224o` comes in.
 
-Onion v3 is the latest iteration of the Onion Services protocol. It offers significant improvements over the older Onion v2 protocol in terms of security, usability, and address length.
+## The annoying parts of doing this on SaaS
 
-#### **2.1 Why Upgrade to Onion v3?**
+Most platforms don't ship Tor, so you install it yourself inside the container. Your site listens on an internal port like `127.0.0.1:8080`, and the platform has opinions about ports. The keys live in `/var/lib/tor/onion_service/`, and some platforms don't let you persist or even poke at the filesystem much. And you need Tor's logs somewhere you can actually read them, otherwise you're guessing whether it's working.
 
-Onion v2 addresses were susceptible to various vulnerabilities, including collision attacks and length limitations. Onion v3 addresses are:
-
-*   **Longer**: 56-character addresses providing a vastly larger address space (2<sup>224</sup> possible addresses), making collision attacks practically infeasible.
-*   **More Secure**: Uses state-of-the-art cryptography (Curve25519, SHA3, and Ed25519) to enhance security.
-*   **More User-Friendly**: The larger address space allows for more descriptive and memorable addresses.
-
-The Tor Project officially deprecated Onion v2 in October 2021, strongly urging all service operators to migrate to Onion v3.
-
-#### **2.2 Understanding the Onion v3 Address Structure**
-
-An Onion v3 address is a 56-character string, such as `exampleabc123defghi456jklmno789pqrstu012vwxyz.onion`. This address is derived cryptographically from the service's public key and includes a checksum to ensure its integrity. When a user enters an Onion v3 address into the Tor Browser, it initiates a rendezvous process that establishes a secure connection to the hidden service.
-
-### **3. Hosting Onion Websites on SaaS Platforms**
-
-Traditionally, hosting an Onion Service required setting up a dedicated server and configuring Tor manually.  However, with the rise of SaaS (Software as a Service) platforms, it's now possible to deploy Onion Services more easily and efficiently. Platforms like Koyeb and Render offer features that simplify the process, although some manual configuration might still be needed.
-
-#### **3.1 Challenges and Considerations**
-
-Hosting an Onion Service on a SaaS platform presents unique challenges:
-
-*   **Tor Installation and Configuration**: Most SaaS platforms don't have Tor pre-installed, requiring you to install and configure it within your deployment.
-*   **Port Exposure**: Onion Services typically use internal ports (e.g., `127.0.0.1:8080`), which need to be properly exposed and managed within the SaaS environment.
-*   **File System Access**: Accessing and managing the Onion Service's key files (usually located in `/var/lib/tor/onion_service/`) might be restricted on some platforms.
-*   **Logging and Monitoring**:  You'll need to configure Tor's logging and monitoring to ensure the service is running correctly.
-
-#### **3.2 Using Docker for Reproducibility and Portability**
-
-Docker is an excellent tool for packaging your Onion Service and its dependencies into a portable container. The provided Dockerfile is a solid starting point for deploying an Onion Service on various SaaS platforms. Here's a breakdown of the Dockerfile and explanations:
+Docker solves most of that in one go. Here's the Dockerfile:
 
 ```dockerfile
 # Use a minimal base image with Tor and Nginx pre-installed
@@ -130,83 +101,40 @@ CMD service nginx start && \
     tail -f /var/log/tor/log
 ```
 
-*   **`FROM ubuntu:22.04`**:  Specifies the base image as Ubuntu 22.04.  This provides a stable and familiar environment.
-*   **`RUN apt-get update && apt-get install -y ...`**: Installs the necessary packages, including `tor`, `nginx`, and `libsodium-dev`.  `nginx` serves the website content, and `libsodium-dev` is needed for `mkp224o`.
-*   **`RUN git clone ... && cd /mkp224o && ./autogen.sh ...`**: Clones, builds, and installs `mkp224o`, a tool for generating vanity Onion addresses (addresses that contain specific keywords).  **Important:**  Generating a vanity address significantly increases the deployment time. Consider removing this step if you don't need a custom address. Also, generating a vanity address is resource intensive, especially for more complex prefixes.
-*   **`COPY ./static /var/www/html/`**: Copies your website's static files into the Nginx document root.
-*   **`RUN echo "server { ... }" > /etc/nginx/sites-available/default ...`**: Configures Nginx to serve the static website on `127.0.0.1:8080`.  This internal port is then exposed via the Tor Onion Service.
-*   **`RUN mkdir -p /var/lib/tor/onion_service && /mkp224o/mkp224o ...`**:  Generates the Onion Service keypair and hostname using `mkp224o`. This is where the custom address prefix (`yourpatternhere`) is specified.  If you skip the vanity address generation, you'll need to use `tor --keygen HiddenServiceDir /var/lib/tor/onion_service/` instead.
-*   **`RUN chown -R debian-tor:debian-tor /var/lib/tor/onion_service`**: Sets the correct ownership for the Onion Service directory, ensuring that the `debian-tor` user can access it.
-*   **`RUN echo "HiddenServiceDir ... " >> /etc/tor/torrc`**: Configures Tor to expose the Onion Service. The critical line is `HiddenServicePort 80 127.0.0.1:8080`, which maps external port 80 (on the Tor network) to the internal Nginx port.  Also, sets Tor to log to a file.
-*   **`RUN mkdir -p /var/www/dummy ...`**: Creates a dummy website that listens on port 8081.  This acts as a fallback server if Tor or Nginx fails.
-*   **`VOLUME /var/lib/tor/onion_service`**: Declares a volume for the Onion Service directory. This is crucial if you want to persist the Onion Service key across container restarts or redeployments.  **Important:**  If the platform you are using does not persist volumes, then you will lose the private key and the onion address will change every time your service is restarted.
-*   **`CMD service nginx start && service tor start ...`**: Starts Nginx and Tor when the container starts.  It also prints the Onion address to the console and runs the dummy server in the background.  The `tail -f /var/log/tor/log` command keeps the container running by tailing the Tor log.
+## What's going on in there
 
-#### **3.3 Deploying on Koyeb**
+It's Ubuntu 22.04 with Tor, Nginx and `libsodium-dev` (which `mkp224o` needs to build). Nginx serves whatever's in `./static` on `127.0.0.1:8080`, and that port is never exposed to the outside world directly.
 
-Koyeb is a serverless platform that makes it easy to deploy Docker containers.
+`mkp224o` grinds out a keypair whose address starts with `yourpatternhere`. Be warned: this is brute force. Longer prefixes take much longer and eat CPU, and since it runs at build time your deploys get slow. If you don't care about a pretty address, drop the mkp224o steps and generate a normal key with `tor --keygen HiddenServiceDir /var/lib/tor/onion_service/` instead.
 
-**Steps:**
+The directory gets `chmod 700` and handed to `debian-tor`, so the Tor user can actually read its own keys.
 
-1.  **Create a Koyeb Account**: Sign up for a Koyeb account.
-2.  **Create a New App**:  In the Koyeb dashboard, create a new app.
-3.  **Choose a Deployment Method**: Select "Docker Image" as the deployment method.
-4.  **Specify the Docker Image**: Provide the Docker image name you built from the Dockerfile.
-5.  **Configure Port(s)**:  Koyeb automatically detects the exposed ports. If not, specify port `8081` for the dummy server.  You **cannot** directly expose the Tor port. Tor handles external connections.
-6.  **Deploy the App**: Deploy the app.
+The line in `torrc` that matters is `HiddenServicePort 80 127.0.0.1:8080`. That maps port 80 on the Tor side to Nginx inside the container. Tor also logs to `/var/log/tor/log`.
 
-#### **3.4 Deploying on Render**
+The dummy Python server on 8081 is a fallback page, and also the thing the platform can see as a listening port. More on that below.
 
-Render is another platform that simplifies deploying Docker containers.
+`CMD` starts Nginx and Tor, prints your onion address to the console, starts the dummy server in the background, and then tails the Tor log forever so the container doesn't exit.
 
-**Steps:**
+The `VOLUME` line is the big gotcha. Your onion address is your private key. If the platform doesn't persist volumes, every restart or redeploy gives you a brand new key and a brand new address, and your old link is gone. Check this before you pick a platform.
 
-1.  **Create a Render Account**: Sign up for a Render account.
-2.  **Create a New Web Service**:  In the Render dashboard, create a new web service.
-3.  **Connect to a Git Repository**: Connect your Render service to the Git repository containing your Dockerfile and static website files. Render will automatically build and deploy the image.
-4.  **Configure the Service**:
-    *   Specify the Dockerfile path.
-    *   Choose a name for your service.
-    *   Select a region.
-    *   Choose an instance type.
-5.  **Deploy the Service**: Deploy the service.  Render will automatically build the Docker image and deploy it.
+## Koyeb
 
-#### **3.5 General Deployment Notes**
+Koyeb deploys Docker images directly. Make an account, create an app, pick "Docker Image" as the deployment method and point it at the image you built. It usually detects exposed ports on its own. If it doesn't, give it `8081` for the dummy server.
 
-*   **Monitoring Tor Logs**:  Regardless of the platform you choose, it's crucial to monitor the Tor logs for errors and warnings.  These logs will provide valuable insights into the health of your Onion Service.
-*   **Security**: Hosting an Onion Service requires careful consideration of security. Keep Tor and other software up-to-date, and follow best practices for server security. Consider disabling SSH access to your container to minimize the attack surface.
-*   **Vanity Addresses**: If you are using `mkp224o` to generate a vanity address, understand that this process can take a significant amount of time and resources.  For faster deployments, consider using a randomly generated Onion address.  If you skip the vanity generation, then instead of  `/mkp224o/mkp224o -d /var/lib/tor/onion_service -T 3 -n 1 yourpatternhere`, run `tor --keygen HiddenServiceDir /var/lib/tor/onion_service/`.
+You can't expose Tor's port directly, and you don't need to. Tor handles the outside connections on its own.
 
-### **4. Security Best Practices for Onion Services**
+## Render
 
-Securing an Onion Service involves more than just setting up Tor. You need to protect the underlying website and the server it runs on.
+Render wants a Git repo. Create a web service, connect the repo with the Dockerfile and your `static` folder, set the Dockerfile path, name, region and instance type, and deploy. It builds the image for you.
 
-#### **4.1 Web Application Security**
+## Security, the short version
 
-*   **HTTPS within Tor is Still Important**:  Even though traffic within the Tor network is encrypted, using HTTPS on your website provides an additional layer of security and integrity.  Configure Nginx to serve content over HTTPS if possible, using self-signed certificates or Let's Encrypt.  However, note that Let's Encrypt might require a domain name, which defeats the purpose of an onion service.
-*   **Input Validation and Output Encoding**:  Protect against common web vulnerabilities like Cross-Site Scripting (XSS) and SQL Injection by carefully validating user input and encoding output.
-*   **Regular Security Audits**:  Conduct regular security audits of your website's code and configuration to identify and address potential vulnerabilities.
-*   **Disable Unnecessary Features**:  Disable any unnecessary features or services on your web server to reduce the attack surface.
-*   **Content Security Policy (CSP)**: Implement a strong Content Security Policy (CSP) to prevent XSS attacks.
+Tor hides where your server is. It doesn't make your website secure. If your site has an XSS hole, it has an XSS hole over Tor too.
 
-#### **4.2 Server Security**
+So do the boring stuff. Validate input, encode output, set a proper Content Security Policy, and turn off anything you don't use. HTTPS on top of Tor still adds integrity, and you can use a self-signed cert. Let's Encrypt wants a real domain, which kind of defeats the point of an onion site.
 
-*   **Keep Software Up-to-Date**:  Regularly update Tor, Nginx, and other software packages to patch security vulnerabilities.
-*   **Strong Passwords and SSH Keys**:  Use strong passwords or SSH keys for accessing the server. Consider disabling password-based authentication altogether and only allowing SSH key-based authentication.
-*   **Firewall Configuration**:  Configure a firewall to restrict access to the server. Only allow necessary ports to be open. Since you are using the Tor network, expose ports 80 and 443 are not required.
-*   **Limit User Privileges**:  Run web server processes with the least amount of privilege necessary to perform their functions.
-*   **Regular Security Scans**:  Perform regular security scans to identify and address potential vulnerabilities in the server's configuration.
-*   **Monitor System Logs**:  Regularly monitor system logs for suspicious activity.
-*   **Disable SSH**: Consider disabling SSH access. This can be done at the dockerfile level or within the platform's settings.
+On the server side: keep Tor and Nginx updated, run things with the least privilege you can get away with, and don't open ports you don't need. You don't need 80 or 443 open at all, since everything comes in through Tor. If there's SSH, use keys only, or better, turn it off at the Dockerfile or platform level.
 
-#### **4.3 Tor Security**
+For Tor itself, make sure you're only on `HiddenServiceVersion 3`, and actually read the logs. If you only want a handful of people to reach the service, look into `HiddenServiceAuthorizeClient` for client authorization.
 
-*   **Keep Tor Updated**:  Ensure that you are running the latest version of Tor to benefit from security updates.
-*   **Monitor Tor Logs**:  Regularly monitor the Tor logs for errors and warnings.
-*   **HiddenServiceAuthorizeClient**: This is a more advanced feature, but if you are only providing service to a limited number of clients, you can require client authorization to access the onion service.
-*   **HiddenServiceVersion**:  Ensure that you are only using `HiddenServiceVersion 3` in your `torrc` file.
-*   **Understand Tor's Limitations**: Tor provides anonymity, but it does not guarantee security. Be aware of the limitations of Tor and take appropriate security measures.
-
-### **5. Conclusion**
-
-Hosting Onion v3 websites on SaaS platforms like Koyeb and Render offers a convenient and scalable way to provide anonymous services. By leveraging Docker containers and understanding the nuances of each platform, you can deploy and manage your Onion Service effectively. However, it's crucial to prioritize security and follow best practices for web application, server, and Tor security to protect your service and its users.  Remember to carefully consider persistence and logging when choosing a platform. The key to a successful deployment lies in a well-configured Dockerfile and a solid understanding of the underlying platform's capabilities.
+None of this makes you invisible. Tor gives you anonymity, and the rest is still on you. The two things I'd check first on any platform are whether it keeps your key across restarts and whether you can see Tor's logs. Get those right and the Dockerfile does most of the work.

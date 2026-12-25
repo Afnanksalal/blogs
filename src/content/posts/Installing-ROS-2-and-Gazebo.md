@@ -1,33 +1,32 @@
 ---
-title: "A Robotics Beginner's Guide: Installing ROS 2 and Gazebo"
+title: "Getting ROS 2 Humble and Gazebo onto Ubuntu"
 date: 2025-09-24
-id: 10
-author: "Afnan K Salal"
-authorGithub: "https://github.com/afnanksalal"
+description: "The commands I use to get ROS 2 Humble, Gazebo Fortress and the usual robotics packages onto Ubuntu, with a short note on what each block does."
 tags:
   - ROS 2
   - Humble
   - Gazebo
   - Robotics
-  - Installation
   - Ubuntu
   - Linux
   - Robotics Simulation
 ---
 
-# Getting Your Computer Ready for Robotics
+If you want to do robotics, real robot or simulated, you need two things on your machine. ROS 2 is the framework that lets all the pieces of your robot talk to each other. Gazebo is the simulator where you can break your robot for free before breaking a real one.
 
-Welcome to the world of robotics. If you're building a robot, whether it's a physical one or a virtual one in a simulation, you need the right tools. The two most important are **ROS 2**, the software framework that makes everything talk to each other, and **Gazebo**, a powerful simulator where you can test your robots in a virtual world. This guide will walk you through setting up both of them on your computer.
+This is the setup, start to finish, on Ubuntu.
 
-First, let's make sure your system is ready. A simple but important step is to check your language settings. This helps prevent strange errors with certain packages later on.
+## Fix your locale first
 
-First, check your current locale:
+It sounds like a pointless step. Skip it and some packages throw weird errors later, so just do it.
+
+Check what you have:
 
 ```bash
 locale # check for UTF-8
 ````
 
-If the settings don't show `en_US.UTF-8`, you need to set them. Here are the commands to do that:
+If it doesn't say `en_US.UTF-8`, set it:
 
 ```bash
 sudo apt update && sudo apt install locales
@@ -37,13 +36,11 @@ export LANG=en_US.UTF-8
 locale # verify settings
 ```
 
-This first command makes sure you have the `locales` package, which is what you use to manage language settings. Then, we generate the specific locale file we need. The `update-locale` command applies this change system-wide. The `export` command makes sure the change is active for your current terminal session. After you're done, the final `locale` command should show that everything is set correctly.
+That installs the `locales` package, generates the UTF-8 locale, applies it system wide with `update-locale`, and `export` makes it active in the terminal you're sitting in. The last `locale` should now show everything as UTF-8.
 
----
+## ROS 2 Humble
 
-# Installing ROS 2: The Brain of the Operation
-
-Now we'll install **ROS 2 Humble**. The process involves adding the official ROS 2 software repository so your computer knows where to get the packages.
+You add the official ROS 2 apt repository so Ubuntu knows where to pull packages from, then install.
 
 ```bash
 sudo apt install software-properties-common
@@ -59,19 +56,15 @@ sudo apt install ros-dev-tools
 source /opt/ros/humble/setup.bash
 ```
 
-This block of code might look a bit complex, but it's a standard way to install software from a specific source. We install **curl** to download a small file that tells your system where to find ROS 2. The `export` command gets the latest version number from the internet and saves it, and then the `curl` command downloads the correct file. `sudo dpkg -i` installs that file, adding the ROS 2 repository to your computer's list of software sources.
+It looks scarier than it is. The `export` line asks GitHub for the latest version of the ROS apt source package, `curl` downloads the matching `.deb` for your Ubuntu release, and `dpkg -i` installs it, which adds the ROS 2 repo to your sources. Then `apt update` refreshes the package list and `apt upgrade` brings everything else up to date while you're at it.
 
-After that, we run `sudo apt update` to refresh the list of available packages. `sudo apt upgrade` is a good practice to get any new updates for your existing software.
+`ros-humble-desktop` is the full desktop install: core libraries, dev tools and visualization tools. `ros-dev-tools` adds the extra command line tools for managing ROS projects.
 
-`sudo apt install ros-humble-desktop` installs the full **ROS 2 Desktop package**, which includes everything you need to get started: core libraries, development tools, and visualization tools. `sudo apt install ros-dev-tools` gives you extra command line tools for managing your ROS projects.
+The last line is the one everyone forgets. `source /opt/ros/humble/setup.bash` is what makes the ROS 2 commands visible to your shell, and you need it in every new terminal you open for ROS work.
 
-The last command, `source /opt/ros/humble/setup.bash`, is very important. It sets up your shell so it can find all the ROS 2 commands. You'll need to run this command every time you open a new terminal window to work on a ROS project.
+## Gazebo
 
----
-
-# Adding Gazebo for Simulation
-
-Next, we'll install **Gazebo**, the simulator where you can test your robot models and code without needing a physical robot.
+Same pattern. Add the repo, then install.
 
 ```bash
 sudo apt-get update
@@ -83,15 +76,13 @@ sudo apt-get install ignition-fortress
 sudo apt install ros-humble-gazebo*
 ```
 
-Just like with ROS 2, we first need to add Gazebo's software repository. The `sudo curl` command downloads a key that verifies the software packages are legitimate. The `echo "deb..."` command then adds the Gazebo repository to your system's source list.
+The `curl` grabs the key apt uses to check that Gazebo's packages are legit, and the `echo "deb..."` line adds the Gazebo repo. After an update, `ignition-fortress` installs Gazebo itself. Gazebo got rebranded as Ignition, and Fortress is the release this pulls in. The naming is confusing and I've stopped fighting it.
 
-After another `sudo apt-get update`, you can install Gazebo itself with `sudo apt-get install ignition-fortress`. Gazebo has been rebranded as **Ignition**, and *Fortress* is its latest version. `sudo apt install ros-humble-gazebo*` then installs the specific ROS 2 packages that let ROS and Gazebo talk to each other. This is crucial for running your robot code inside the simulation.
+`ros-humble-gazebo*` is the bridge. Without it ROS and Gazebo can't talk, and your robot code never makes it into the simulation.
 
----
+## The rest of the toolbox
 
-# Installing Tools for Building Robots
-
-Now that you have the main systems in place, let's install some essential packages that will help you build and control your robots.
+With ROS and Gazebo in place, these are the packages you'll want once you start building and controlling an actual robot:
 
 ```bash
 sudo apt install ros-humble-rqt*
@@ -114,20 +105,8 @@ sudo apt install ros-humble-ros2bag
 sudo apt install ros-humble-plotjuggler*
 ```
 
-This long list of commands installs a whole toolbox of packages. Here's a quick rundown of what they do:
+Yes, it's a lot of lines. The ones worth knowing about:
 
-* **RQt (ros-humble-rqt\*)**: A set of visual tools for debugging. It's great for seeing what your robot is doing in real-time.
-* **MoveIt (ros-humble-moveit\*)**: For controlling robot arms. It helps you with things like planning paths for the arm to move and avoiding obstacles.
-* **ROS 2 Control (ros-humble-ros2-control and related packages)**: The standard framework for controlling robot hardware. Includes specific controllers like `joint-trajectory-controller` and `joint-state-broadcaster`.
-* **XACRO (ros-humble-xacro)**: A useful tool for writing robot models.
-* **Rosbag (ros-humble-ros2bag)** and **PlotJuggler (ros-humble-plotjuggler\*)**: For recording and analyzing data from your robot.
+RQt (`ros-humble-rqt*`) is a set of GUI debugging tools, handy for watching what your robot is doing in real time. MoveIt (`ros-humble-moveit*`) is for robot arms: path planning and avoiding obstacles. ros2_control and the packages around it are the standard way to drive robot hardware, including controllers like `joint-trajectory-controller` and `joint-state-broadcaster`. XACRO (`ros-humble-xacro`) makes writing robot models less painful. Rosbag (`ros-humble-ros2bag`) and PlotJuggler (`ros-humble-plotjuggler*`) are for recording your robot's data and then staring at graphs of it.
 
-With all these tools, you are well-equipped to start your first robotics project.
-
----
-
-# Conclusion
-
-You've successfully installed all the core software you need to get started with robotics. Your system now has **ROS 2 Humble** for software development, **Gazebo Fortress** for simulation, and a full set of packages for everything from hardware control to data analysis. You are ready to start building, coding, and simulating your own robots.
-
-Good luck with your projects!
+That's everything: ROS 2 Humble for the code, Gazebo Fortress for the simulation, and enough packages to cover hardware control and data analysis. Just remember to source `setup.bash` in every new terminal, or none of it will seem to exist.

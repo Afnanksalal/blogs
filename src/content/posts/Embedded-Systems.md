@@ -1,88 +1,52 @@
 ---
-title: "Embedded Systems"
+title: "AVR, the ATmega32, and Why Every Pin Is Just a Bit"
 date: 2024-07-29
-id: 6
-author: "Afnan K Salal" 
-authorGithub: "https://github.com/afnanksalal"
+description: "My notes on AVR microcontrollers and the ATmega32: memory layout, I/O registers, bit twiddling, delays, and the status register, written the way it clicked for me."
 tags:
   - AVR
-  - Microcontrollers 
-  - Embedded Systems 
+  - Microcontrollers
+  - Embedded Systems
   - C Programming
   - ATmega32
 ---
 
-## Embedded Systems
+My notes on AVR microcontrollers, mostly the ATmega32, written the way I'd explain it to a friend who knows some C and has never touched a chip.
 
-### Understanding Microcontrollers:
+## Microcontroller, not microprocessor
 
-Before we dive into the intricacies of AVR microcontrollers, let's first grasp what sets them apart in the vast landscape of computing. Unlike their more powerful cousins, the microprocessors found in our computers and smartphones, microcontrollers are the unsung heroes working tirelessly behind the scenes. They are the brains behind a myriad of embedded systems, silently orchestrating the functions of devices ranging from household appliances to sophisticated industrial equipment.
+The first thing that confused me was the difference between a microcontroller and the processor in a laptop or phone. They sound like the same thing. They aren't.
 
-**The Essence of Embedded Systems:**
+A microprocessor is general purpose. It's a CPU that leans on external memory and I/O, and it's built to run whatever you throw at it. It has a lot of resources and it burns a lot of power.
 
-Embedded systems represent a specialized realm within the computing world, characterized by their dedication to specific, well-defined tasks. Imagine a coffee maker – its embedded system is meticulously designed to manage water temperature, control brewing time, and even remind you when it's time for a refill. This single-mindedness is a defining characteristic of embedded systems, influencing the very architecture and capabilities of the microcontrollers that power them.
+A microcontroller is a small computer on one chip: CPU, RAM, ROM and I/O ports all packed together. It does one job. Think of a coffee maker that manages water temperature and brewing time and tells you when to refill. It doesn't need to run a browser. It needs to do that one thing forever on very little power.
 
-**Microcontrollers vs. Microprocessors:**
+The CPU fetches and runs instructions. RAM holds whatever the program is working on right now. ROM holds the program itself. The I/O ports are how the chip reads sensors and drives things like LEDs and motors. Having all of that on one chip means fewer parts and a simpler board, which is why these things end up in cheap, tiny devices.
 
-The distinction between microcontrollers and microprocessors lies not only in their applications but also in their fundamental design philosophies.
+## Where AVR comes from
 
-| Feature             | Microcontroller                                 | Microprocessor                                      |
-|----------------------|-----------------------------------------------|-----------------------------------------------------|
-| **Purpose**         | Purpose-built for specific embedded tasks       | General-purpose computing, handling diverse tasks  |
-| **Architecture**    | Integrated: CPU, RAM, ROM, I/O on a single chip | Modular: CPU with external memory and I/O         |
-| **Resources**       | Limited but highly efficient                   | Extensive but more power-hungry                    |
-| **Power Consumption** | Optimized for low power operation              | Higher due to greater computational capabilities   |
-| **Applications**    | Embedded systems, control applications          | Computers, smartphones, high-performance systems |
+AVR was designed in the mid-1990s by two Norwegian students, Alf-Egil Bogen and Vegard Wollan, and Atmel picked it up. It's a RISC architecture with a small instruction set that runs efficiently, and it got popular fast.
 
-**Microcontrollers:**
+The name is supposedly Advanced Virtual RISC, but it's also Alf and Vegard's RISC. I like the second one more.
 
-The beauty of a microcontroller lies in its self-contained nature. Imagine it as a miniature computer on a single chip, housing all the essential components to function independently:
+The family split into a few lines. Classic AVR is the original middle ground. Mega AVR has more memory, more peripherals and more power. Tiny AVR is small and frugal, for battery stuff. Then there are special purpose chips for things like USB, LCD control and Ethernet.
 
-- **Central Processing Unit (CPU):** The brainpower, fetching instructions from memory and executing them, much like a conductor leading an orchestra.
-- **Random Access Memory (RAM):**  The workspace, holding data that the CPU actively uses during program execution, similar to a musician's sheet music stand.
-- **Read-Only Memory (ROM):** The library, storing the program instructions that define the microcontroller's behavior, like the musical score for the orchestra.
-- **Input/Output (I/O) Ports:** The gateways, allowing the microcontroller to interact with the outside world, receiving signals from sensors and sending commands to actuators. Think of them as the orchestra's instruments, producing sound based on the conductor's instructions. 
+## The ATmega32
 
-This integration simplifies system design, reduces component count, and enhances reliability, making microcontrollers ideal for space-constrained and cost-sensitive embedded applications.
+The ATmega32 sits in the Mega line. It's an 8-bit chip, and this is what you get:
 
-### AVR Microcontrollers:
+- an 8-bit AVR RISC CPU
+- 32 KB of flash for your program, which survives power off
+- 2 KB of SRAM for variables while the program runs, gone when power goes
+- 1 KB of EEPROM for things that must survive a power cycle, like settings and calibration values
+- four 8-bit I/O ports: PORTA, PORTB, PORTC, PORTD
+- three timers/counters for measuring intervals, generating delays and counting events
+- an 8-channel 10-bit ADC so it can read analog sensors like temperature or light and turn them into numbers
 
-Within the vast and diverse world of microcontrollers, Atmel's AVR family stands as a testament to elegant design and enduring impact. Developed in the mid-1990s by two Norwegian students, Alf-Egil Bogen and Vegard Wollan, AVR microcontrollers rapidly gained popularity for their RISC (Reduced Instruction Set Computing) architecture, streamlined instruction set, and efficient execution.
+2 KB of RAM. That number made me reconsider every variable I've ever declared carelessly.
 
-**AVR:**
+### Inside it
 
-The AVR acronym itself holds a dual meaning, reflecting both its technical underpinnings and its origins: **A**dvanced **V**irtual **R**ISC, while also paying tribute to its creators, **A**lf and **V**egard's **R**ISC. This duality embodies the microcontroller's blend of sophisticated technology and user-friendly design.
-
-**The AVR Family:**
-
-As the AVR architecture matured, it branched out into different series, each tailored to meet the demands of specific applications:
-
-- **Classic AVR:** The foundation of the family, offering a balance between cost-effectiveness and functionality, making them suitable for a wide range of projects.
-- **Mega AVR:** The heavy lifters, boasting more memory, peripherals, and processing power to handle complex and demanding applications.
-- **Tiny AVR:** The masters of minimalism, optimized for size and power efficiency, perfect for space-constrained and battery-powered devices.
-- **Special Purpose AVR:**  The specialists, meticulously designed to excel in specific domains, such as USB communication, LCD control, and Ethernet connectivity.
-
-This extensive selection ensures that there's an AVR microcontroller perfectly suited to virtually any embedded system application you can envision.
-
-### ATmega32:
-
-Our journey now takes us to the heart of the Mega AVR series, where the ATmega32 stands out as a versatile and capable 8-bit microcontroller.
-
-**Key Features of the ATmega32:**
-
-- **8-bit AVR RISC CPU:** This efficient architecture serves as the ATmega32's core, fetching and executing instructions from memory, making it the conductor of the microcontroller orchestra.
-- **32 KB Flash Memory (Program Memory):**  This non-volatile memory acts as the orchestra's score, permanently storing your program instructions, ensuring they are retained even when power is removed. 
-- **2 KB SRAM (Data Memory):**  This volatile memory is the microcontroller's working space, like the sheet music stands holding the data the CPU actively uses during program execution.
-- **1 KB EEPROM (Electrically Erasable Programmable Read-Only Memory):**  Think of EEPROM as a secure vault, providing persistent storage for data that needs to survive power cycles, such as configuration settings and calibration values.
-- **Four 8-bit I/O Ports (PORTA, PORTB, PORTC, PORTD):** These versatile ports are the microcontroller's windows to the outside world, enabling it to interface with sensors, actuators, and other devices.
-- **Three Timers/Counters:** These built-in peripherals provide precise timing capabilities, allowing the microcontroller to measure time intervals, generate delays, and count events accurately.
-- **8-Channel 10-bit Analog-to-Digital Converter (ADC):**  This analog interface enables the microcontroller to "read" analog signals from sensors, such as temperature sensors or light sensors, converting them into digital values for processing.
-
-**Inside the ATmega32**
-
-To effectively program and utilize the ATmega32's capabilities, it's essential to understand its internal architecture.
-
-**Simplified Block Diagram of an AVR Microcontroller**
+Here's the simplified block diagram I kept coming back to:
 
 ```
 +---------------------+
@@ -111,26 +75,11 @@ To effectively program and utilize the ATmega32's capabilities, it's essential t
 +--------+
 ```
 
-Let's break down the key components and their roles:
+The CPU pulls instructions out of flash and runs them. Data memory has three parts. There are 32 general purpose registers, R0 to R31, each 8 bits, living inside the CPU so they're fast. There are I/O registers, which are basically control panels for the peripherals: write to them to configure ports, timers and the ADC, read them to see what's going on. And there's SRAM for your variables and temporary data.
 
-- **CPU (Central Processing Unit):**  The heart of the microcontroller, fetching and executing instructions from program memory, like the conductor of an orchestra coordinating the flow of music.
+EEPROM sits off to the side for persistent data. The buses tie it all together: the data bus carries the actual values, the address bus says which location you mean.
 
-- **Program Memory (Flash):** This non-volatile memory stores your program instructions, ensuring they're retained even when power is removed. Think of it as the orchestra's musical score, containing the notes and instructions for the performance.
-
-- **Data Memory:** This is the microcontroller's working memory, holding the data that the CPU actively uses. It's divided into three main parts:
-    - **General Purpose Registers (GPRs):** These 32 8-bit registers (R0 to R31) reside within the CPU itself, providing lightning-fast access for data manipulation. They are like the conductor's baton, always at hand for subtle adjustments and intricate movements.
-    - **I/O Registers:** These special-purpose registers act as control panels for the microcontroller's peripherals, such as I/O ports, timers, and the ADC. Writing to or reading from these registers allows you to fine-tune the behavior of these peripherals.
-    - **SRAM:** This volatile memory is where variables and temporary data reside during program execution. It's akin to the musicians' sheet music stands, holding the information they need for the current performance but erased after the concert ends.
-
-- **EEPROM:** This non-volatile memory provides persistent storage for data that needs to be retained even when power is off, similar to a safe for storing valuable items.
-
-- **Buses:** Communication pathways within the microcontroller, carrying data and addresses between different components.
-    - **Data Bus:** Carries the actual data being processed, like the musical notes flowing between instruments.
-    - **Address Bus:** Specifies the memory location being accessed, similar to the conductor indicating which musician or instrument should play.
-
-**Data Memory Organization:**
-
-The ATmega32's data memory is logically organized as a single address space, even though it comprises physically distinct memory sections.
+The part that made things click for me is that all of data memory is one address space, even though it's physically different stuff:
 
 ```
 +-----------------------+  0x0000  (Lowest Address)
@@ -142,21 +91,13 @@ The ATmega32's data memory is logically organized as a single address space, eve
 +-----------------------+  0x085F  (Highest Address)
 ```
 
-This unified address space simplifies data access and manipulation, allowing the CPU to treat all data memory locations as part of a single contiguous block.
+So the CPU treats registers, I/O registers and SRAM as one block of addresses. A hardware register is just an address you write to. Once I got that, "configure the port" stopped sounding like magic.
 
-### AVR Programming:
+## Programming it in C
 
-While AVR microcontrollers can be programmed in assembly language, providing direct control over every instruction, C has emerged as the dominant language for AVR development, offering a compelling blend of power and abstraction.
+You can write AVR code in assembly and control every instruction. Most people use C. It's easier to read and debug, the code can move to other microcontrollers with some changes, and you get loops and functions instead of hand-rolling everything.
 
-**Advantages of C for AVR Programming:**
-
-- **Readability and Maintainability:** C's high-level syntax is more human-readable than the cryptic nature of assembly language, making code easier to understand, debug, and maintain, especially as projects grow in complexity.
-- **Portability:** C compilers exist for a wide array of microcontrollers, enabling you to potentially port your code to different platforms with relatively minor modifications.
-- **Abstraction:** C provides convenient abstractions for common programming tasks, such as loops, conditional statements, and functions, streamlining development and allowing you to focus on the logic of your program rather than low-level details.
-
-**Choosing the Right Data Type:**
-
-C offers a rich palette of data types to represent various forms of information. Selecting the appropriate data type is crucial for efficient memory utilization and optimal program performance.
+Data types matter more here than on a PC because memory is tiny. On AVR they look like this:
 
 | Data Type        | Description                                        | Size (bits) | Range                                            |
 |-------------------|----------------------------------------------------|------------|--------------------------------------------------|
@@ -168,55 +109,45 @@ C offers a rich palette of data types to represent various forms of information.
 | `unsigned long`  | Unsigned long integer                              | 32          | 0 to 4,294,967,295                             |
 | `float`         | Single-precision floating-point number             | 32          | Approximately 1.17549 x 10^-38 to 3.40282 x 10^38 |
 
-Understanding the characteristics and limitations of each data type empowers you to make informed choices, optimizing your program's memory footprint and ensuring numerical accuracy.
+Note that `int` is 16 bits here. If you come from desktop C and assume 32, you will get burned by overflow at some point.
 
-**Time Delays in C:**
+### Delays
 
-Precise timing is paramount in embedded systems, and C provides several techniques to introduce delays into your program's execution flow.
+Timing is everywhere in embedded code, and there are three ways to wait.
 
-1. **The `for` Loops:**
+The dumb way is a loop that does nothing:
 
-   ```c
-   for (unsigned int i = 0; i < delay_count; i++) {
-       // No operation (just looping)
-   }
-   ```
-   - This approach utilizes a simple `for` loop to introduce a delay. The `delay_count` variable determines the loop's duration, and hence the length of the delay. However, keep in mind that the accuracy of this method can be affected by the microcontroller's clock frequency and compiler optimizations.
+```c
+for (unsigned int i = 0; i < delay_count; i++) {
+    // No operation (just looping)
+}
+```
 
-2. **Predefined C Functions:**
+How long that takes depends on the clock frequency and on what the compiler does with it. An optimizer can look at an empty loop and decide it doesn't need to exist.
 
-   ```c
-   #include <util/delay.h> // Include the delay library
+The better way is the AVR libc delay functions:
 
-   _delay_ms(1000); // Delay for 1 second (1000 milliseconds)
-   ```
-   - This method leverages predefined delay functions, such as `_delay_ms()`, provided by the AVR libc library. These functions generally offer greater accuracy compared to simple loops, but their availability and naming conventions might vary across different C compilers.
+```c
+#include <util/delay.h> // Include the delay library
 
-3. **AVR Timers:**
+_delay_ms(1000); // Delay for 1 second (1000 milliseconds)
+```
 
-   - For the utmost control over timing, AVR's built-in timers are indispensable. They allow you to configure and handle timer interrupts, providing precise timing capabilities.
-   - While timers offer exceptional precision, they also demand a deeper understanding of interrupt handling and timer configuration, which we will delve into in a later section.
+These are more accurate than a loop, though the names and availability can differ between compilers.
 
-### I/O Programming:
-Input/Output (I/O) ports act as the microcontroller's sensory organs and communication channels, allowing it to interact with the physical world. They are the microcontroller's means of perceiving its surroundings and influencing the environment.
+The proper way is the built-in timers with interrupts. That gives the most precise timing, but you have to understand timer configuration and interrupt handling first, which is a topic on its own.
 
-**Navigating I/O Port Registers:**
+## Talking to pins
 
-Each I/O port on the ATmega32 is associated with three crucial registers:
+Each ATmega32 port has three registers, and this is the core of the whole thing.
 
-- **DDRx (Data Direction Register):**  This register acts like a bank of switches, determining whether each pin on the port acts as an input or an output.
-    - Setting a bit to `1` configures the corresponding pin as an output, enabling the microcontroller to send data through that pin.
-    - Setting a bit to `0` configures the pin as an input, allowing the microcontroller to receive data from that pin.
+DDRx is the data direction register. Each bit decides whether its pin is an output (1) or an input (0).
 
-- **PORTx (Data Register):**  This register serves as the communication hub for the port.
-    - To send data to an output pin, you write the desired data value to the corresponding bit in the `PORTx` register.
-    - To read the state of an input pin, you simply read the value of the corresponding bit from the `PORTx` register.
+PORTx is the data register. For an output pin, writing a bit sets the pin high or low.
 
-- **PINx (Input Pins Register):** This register reflects the actual voltage levels present on the port pins, regardless of their configuration as inputs or outputs. Reading from this register allows you to sample the true state of the pins.
+PINx reflects the actual voltage on the pins, whatever their direction. When you want to know what an input pin is seeing, you read PINx.
 
-**Example:**
-
-Let's solidify our understanding with a practical example – controlling an LED connected to Port B of the ATmega32.
+Here's blinking an LED on Port B:
 
 ```c
 #include <avr/io.h> // Include the AVR I/O library
@@ -243,22 +174,13 @@ int main(void) {
 }
 ```
 
-Let's break down the code:
+`DDRB |= (1 << PB0);` makes PB0 an output. `PORTB |= (1 << PB0);` drives it high and the LED turns on. `PORTB &= ~(1 << PB0);` clears it and the LED turns off. The loops in between are the blink.
 
-- `DDRB |= (1 << PB0);` configures pin PB0 as an output, enabling us to control the LED connected to it.
-- `PORTB |= (1 << PB0);` sets PB0 high (to a logic level of 1), turning the LED on.
-- `PORTB &= ~(1 << PB0);` clears PB0 (sets it to a logic level of 0), turning the LED off.
-- The `for` loops introduce delays to create the blinking effect.
+That's it. Blinking an LED is setting one bit, waiting, and clearing it.
 
-This example demonstrates the power of I/O programming, showcasing how you can control the flow of electrical signals to interact with external devices, bringing your embedded systems projects to life.
+## Bit manipulation
 
-### Bit Manipulation:
-
-C's bitwise operators provide a powerful toolkit for manipulating data at the bit level, giving you granular control over individual bits within bytes or larger data units. This level of control is invaluable in embedded systems, where you often interact directly with hardware registers.
-
-**Bitwise Operators:**
-
-C offers several bitwise operators, each performing a specific logical operation on individual bits:
+Since everything is a register and every pin is a bit, you spend your life with C's bitwise operators.
 
 | Operator | Description                                                                 | Example     |
 |----------|-----------------------------------------------------------------------------|-------------|
@@ -267,28 +189,9 @@ C offers several bitwise operators, each performing a specific logical operation
 | `^`      | Bitwise XOR (exclusive OR): Returns 1 if only one of the corresponding bits is 1. | `a ^ b`    |
 | `~`      | Bitwise NOT (one's complement): Inverts all the bits of an operand.          | `~a`       |
 
-**Compound Assignment Operators:**
+Each of `&`, `|` and `^` has a compound form, so `a |= b` is `a = a | b`. Then there are the shifts: `<<` moves bits left and fills with 0s, `>>` moves them right and fills with 0s or the sign bit. Shifting is multiplying or dividing by powers of two, and `1 << n` is how you build a mask for pin n.
 
-C also provides compound assignment operators that combine bitwise operations with assignment, offering a more concise way to modify variables at the bit level.
-
-| Operator | Description                                                    | Example   | Equivalent to   |
-|----------|----------------------------------------------------------------|-----------|-----------------|
-| `&=`     | Bitwise AND and assignment                                       | `a &= b`  | `a = a & b`     |
-| `\|=`    | Bitwise OR and assignment                                        | `a \|= b` | `a = a \| b`    |
-| `^=`     | Bitwise XOR and assignment                                       | `a ^= b`  | `a = a ^ b`     |
-
-**Shift Operators:**
-
-Shift operators efficiently move the bits of an operand to the left or right, effectively performing multiplication or division by powers of two.
-
-| Operator | Description                                                                 | Example       |
-|----------|-----------------------------------------------------------------------------|---------------|
-| `<<`     | Left shift: Shifts bits to the left, filling vacated positions with 0s.      | `a << n`      |
-| `>>`     | Right shift: Shifts bits to the right, filling vacated positions with 0s or the sign bit. | `a >> n`      |
-
-**Example:**
-
-Imagine you want to control multiple LEDs connected to different pins on Port B of the ATmega32. Bit manipulation allows you to toggle individual LEDs independently.
+The idioms you'll write a thousand times: `|=` with a mask to set a bit, `&= ~mask` to clear it, `^=` to flip it. Here's two LEDs on Port B toggling independently:
 
 ```c
 #include <avr/io.h>
@@ -311,63 +214,21 @@ int main(void) {
 }
 ```
 
-In this example:
+`DDRB = 0xFF;` makes all eight pins outputs. Each `^=` flips one pin and leaves the others alone. The delay sets the blink rate.
 
-- `DDRB = 0xFF;` configures all pins of Port B as outputs.
-- `PORTB ^= (1 << PB0);` toggles the state of PB0, effectively turning the LED connected to it on or off depending on its previous state.
-- `PORTB ^= (1 << PB7);` similarly toggles the state of PB7.
-- The delay introduced within the loop controls the blinking rate of the LEDs.
+## Number formats
 
-This example highlights the power and precision of bit manipulation, allowing you to control individual bits within a port, effectively managing multiple outputs independently.
+You'll be juggling binary, hex, decimal and ASCII constantly. Hex is just a compact way to write binary, and ASCII is the table that maps characters to numbers.
 
-### Data Conversion:
+Packed BCD stores two decimal digits in one byte, one per nibble. To turn it into ASCII, split out the two digits and add 0x30 (48) to each. To go back, subtract 0x30 from each ASCII digit and pack the two values into one byte again. Converting binary or hex to decimal is the usual thing: multiply each digit by its power of 2 or 16 and add it all up.
 
-Microcontrollers often need to work with data represented in various formats, such as binary, hexadecimal, decimal, and ASCII.
+None of this is hard. It just shows up everywhere: datasheets, debugging, sending readable output to another device.
 
-- **Binary:** The fundamental language of computers, using only 0s and 1s to represent data.
-- **Hexadecimal:** A more compact and human-readable way to represent binary data, using base-16 notation (digits 0-9 and letters A-F).
-- **Decimal:** The familiar base-10 number system we use daily.
-- **ASCII:** A standard for representing characters (letters, numbers, symbols) as numeric codes.
+## Sending data one bit at a time
 
-Seamlessly converting between these representations is crucial for effective communication between the microcontroller, your code, and the outside world.
+Serial communication lets a microcontroller talk to other devices with very few pins. AVR chips have a dedicated USART peripheral for this, which is what you'd normally use. You can also do it in software, which gives you full control over bit timing and order and lets you invent your own protocol.
 
-**Packed BCD to ASCII Conversion:**
-
-Packed Binary-Coded Decimal (BCD) is a space-efficient way to store two decimal digits within a single byte.
-
-**Conversion Steps:**
-
-1. **Unpack the BCD:** Extract the two decimal digits from the packed byte.
-2. **Add 0x30:** Add hexadecimal 30 (decimal 48) to each digit to obtain its ASCII equivalent.
-
-**ASCII to Packed BCD Conversion:**
-
-**Conversion Steps:**
-
-1. **Convert to Unpacked BCD:** Subtract hexadecimal 30 (decimal 48) from each ASCII digit to get its decimal value.
-2. **Combine the Digits:** Pack the two decimal values back into a single byte.
-
-**Binary/Hexadecimal to Decimal Conversion**
-
-**Conversion Steps:**
-
-1. **Multiply and Sum:**  Multiply each digit in the binary or hexadecimal number by its corresponding power of 2 or 16, respectively, and sum the results.
-
-These conversion techniques are essential for interpreting data sheets, debugging code, and ensuring seamless communication between your microcontroller and external devices.
-
-### Data Serialization:
-
-Serial communication is a fundamental aspect of embedded systems, enabling microcontrollers to exchange data with other devices using a limited number of pins.
-
-**Methods of Serial Data Transfer:**
-
-1. **Utilizing Dedicated Serial Ports:**
-   - AVR microcontrollers incorporate dedicated USART (Universal Synchronous/Asynchronous Receiver/Transmitter) peripherals for simplified serial communication.
-
-2. **Implementing Data Serialization in Software:**
-   - This approach provides greater control over the timing and sequencing of data bits, allowing you to implement custom communication protocols.
-
-**Illustrative Example:**
+Here's a software version that pushes a byte out of one pin, least significant bit first:
 
 ```c
 #include <avr/io.h>
@@ -409,66 +270,33 @@ int main(void) {
 }
 ```
 
-This example demonstrates software-based serial transmission, highlighting the flexibility of controlling data transmission at the bit level.
+`(byte >> i) & 1` pulls out bit i. Everything else is the same set and clear from the LED example, plus a wait.
 
-### Memory Allocation: 
+## Which memory to put things in
 
-AVR microcontrollers offer different types of memory, each with its own characteristics and best suited for specific storage needs:
+SRAM is volatile and holds variables, the call stack and other temporary data. EEPROM survives power off and is for settings and calibration values. Flash holds the program and can also hold constant data. With 2 KB of SRAM, knowing what can live in flash instead is worth it.
 
-- **SRAM (Static RAM):**
-    - **Volatile:** Data is lost when power is removed.
-    - **Purpose:**  Storing variables, function call stacks, and other temporary data.
+## The status register
 
-- **EEPROM (Electrically Erasable Programmable Read-Only Memory):**
-    - **Non-Volatile:** Data is retained even when power is off.
-    - **Purpose:** Storing configuration settings, calibration values, and other persistent data.
-
-- **Flash Memory (Code ROM):**
-    - **Non-Volatile:**  Stores the program instructions and can also store constant data.
-
-Understanding the characteristics of these different memory types enables you to make informed decisions about where to store your data, ensuring efficient resource utilization and data persistence when needed.
-
-### AVR Status Register:
-
-The AVR Status Register (SREG) is an 8-bit register that provides insights into the CPU's internal state after arithmetic and logical operations.
-
-**Status Register (SREG) Format:**
+SREG is an 8-bit register that records what happened after the last arithmetic or logic operation:
 
 ```
 Bit: 7   6   5   4   3   2   1   0
      I   T   H   S   V   N   Z   C
 ```
 
-**Flag Bits:**
+C is carry out of the MSB. Z means the result was zero. N means it was negative. V is signed overflow. S is the sign, N XOR V. H is a carry from bit 3 to bit 4, which is there for BCD arithmetic. T is a spare bit used to hold a bit during bit operations. I is the global interrupt enable.
 
-- **C (Carry Flag):** Set if an arithmetic operation results in a carry from the MSB.
-- **Z (Zero Flag):** Set if the result of an operation is zero.
-- **N (Negative Flag):** Set if the result of an operation is negative.
-- **V (Overflow Flag):** Set if an arithmetic operation results in a signed overflow.
-- **S (Sign Flag):** Reflects the sign of the result (N XOR V).
-- **H (Half Carry Flag):** Set if an addition results in a carry from bit 3 to bit 4 (useful for BCD arithmetic).
-- **T (Bit Copy Storage):** Used to temporarily store a bit during bit manipulation.
-- **I (Global Interrupt Enable):**  Enables or disables global interrupts.
-
-**Conditional Branching:**
-
-The status flags play a crucial role in conditional branch instructions, allowing the microcontroller to make decisions based on the outcome of previous operations.
-
-**Example:**
+Branch instructions read these flags, and that's how the chip makes decisions:
 
 ```assembly
 BRCC label  ; Branch to 'label' if the Carry flag (C) is clear (0)
 ```
 
-Understanding the Status Register and its flags is essential for writing efficient and responsive code.
+Every `if` you write in C turns into something like this.
 
-### AVR Program Counter:
+## The program counter
 
-The Program Counter (PC) is a dedicated register within the CPU that always points to the memory address of the next instruction to be fetched and executed.
+The PC holds the address of the next instruction. It increments after each fetch, so the program runs in order until a branch changes it. Its width sets how much program memory the chip can address.
 
-- **Automatic Incrementing:** The PC automatically increments after each instruction fetch, ensuring sequential program execution.
-- **Program ROM Size:**  The width of the PC determines the maximum addressable program memory space.
-
-The PC is a fundamental component of the microcontroller's operation, guiding the execution of your program instructions.
-
-### I hope this in-depth guide has provided a solid foundation for understanding AVR microcontrollers. Happy Coding!
+That's the loop the whole chip lives in: fetch from wherever the PC points, run it, update some flags, maybe branch, repeat.

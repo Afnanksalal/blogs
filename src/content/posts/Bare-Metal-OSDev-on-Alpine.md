@@ -1,9 +1,7 @@
 ---
-title: "Bare-Metal OSDev on Alpine"
+title: "I Tried Writing an OS on Alpine and Mostly Wrote a Toolchain"
 date: 2025-04-24
-id: 9
-author: "Afnan K Salal"
-authorGithub: "https://github.com/afnanksalal"
+description: "Building a tiny kernel inside QEMU inside an Alpine VM inside Windows. The kernel was easy. The cross-compiler and GRUB were not."
 tags:
   - OSDev
   - Alpine
@@ -14,48 +12,60 @@ tags:
   - i386-elf
 ---
 
-## **Bare-Metal OSDev on Alpine**
+I wanted to write an operating system from scratch. Small one. Boot, print something, feel smart.
 
-> *“The pursuit began innocently enough: to craft an operating system from the ground up. What unfolded was a harrowing descent into the depths of Alpine Linux, GRUB intricacies, and the unforgiving landscape of nested virtualization.”*
+Most people start with one VM. I put a bare Alpine Linux VM on my Windows machine, and then ran QEMU inside Alpine. A VM inside a VM. I still don't fully know why. Maybe I thought it'd feel closer to embedded work. Maybe I just wanted to suffer. Either way, debugging across that many layers got old fast.
 
-### **The Labyrinth of Virtualization: A Multi-Layered Reality**
+## Alpine gives you nothing
 
-Most aspiring kernel developers begin with a single, straightforward virtual machine. My approach, however, was somewhat... unconventional. I elected to nest a bare Alpine Linux VM within a Windows host environment and then, inexplicably, proceeded to execute QEMU *inside* the Alpine VM. This multi-layered virtualization strategy, while intellectually stimulating in theory, quickly devolved into a complex debugging exercise. The underlying rationale remains elusive, perhaps a misguided attempt to emulate the operational environment of embedded systems, or simply a desire to inflict maximum complexity.
+The first time you see the Alpine console you understand what "minimal" means to these people. There's barely anything there.
 
-### **Alpine: A Spartan Landscape and the OSDev Gauntlet**
+Want to compile C? `apk add gcc`. Want to assemble something? Go hunting for binutils. GRUB was installed, technically, but it was a skeleton missing the parts you need to actually build a bootable image.
 
-The initial encounter with the Alpine console served as a stark reminder of its minimalist philosophy. Alpine is not merely lean; it represents a bare-bones, stripped-down operating environment. The intent to compile C code immediately necessitated the acquisition of the GNU Compiler Collection (GCC) via `apk add gcc`, a command that belies the underlying intricacies of Alpine's package management system (`apk`). Similarly, assembling assembly code demanded a comprehensive search for the GNU Binutils suite. GRUB, the Grand Unified Bootloader, presented its own set of challenges. The available installation was a skeletal framework, lacking the essential components required to construct a bootable image.
+So I spent a lot of time searching Alpine's packages, chasing build dependencies, and learning more about `musl` than I planned to. Then came 32-bit compilation with `gcc -m32` on a system that really wants to be 64-bit. I basically lived on the Alpine Wiki and the Alpine Packages Search. A lot of my error messages only made sense after reading the wiki, and the package search was the only way to figure out which package and version I actually needed on a rolling release.
 
-The subsequent phase involved an exhaustive exploration of Alpine's package ecosystem, a rigorous hunt for build dependencies, and a painstaking examination of the nuances of the `musl` C standard library implementation. The challenges rapidly escalated from basic package installation to grappling with the intricacies of 32-bit compilation (`gcc -m32`) within an increasingly 64-bit dominated landscape. The Alpine Wiki became an indispensable resource, serving as a critical bridge between cryptic error messages and actionable solutions. References to the Alpine Packages Search proved invaluable in identifying correct packages and versions, particularly given the nuances of Alpine's rolling release model.
+## Building a cross-compiler because musl said no
 
-### **The Cross-Compiler Conundrum: A Toolchain From Scratch**
+Alpine uses `musl` instead of glibc. That's great for small static binaries. It's not great when you're targeting bare-metal x86 with the GRUB Multiboot spec, because musl changes assumptions about linking, system calls and how executables are laid out in memory.
 
-Alpine's adoption of `musl`, a lightweight C standard library tailored for efficiency and static linking, introduces a significant obstacle when targeting a bare-metal x86 environment that conforms to the GRUB Multiboot Specification. `musl` subtly alters fundamental assumptions pertaining to linking, system calls, and the expected memory layout of executables. The solution, both elegant and arduous, involved the creation of a custom `i386-elf` cross-compiler toolchain from source.
+The fix is the classic OSDev rite of passage: build your own `i386-elf` cross-compiler from source.
 
-This task transcended a simple `apt-get install build-essential` command. It required the manual retrieval of Binutils source code, configuring it with the `--target=i686-elf` flag, and initiating a lengthy build process. Subsequently, the GCC source code had to be downloaded, configured with `--target=i686-elf --disable-libssp --without-headers`, and subjected to an even more protracted compilation cycle. The initial attempts resulted in a cascade of errors, ranging from unresolved dependencies to misconfigured compilation flags and unresolved linker errors. Subsequent iterations involved meticulous adjustments, further periods of waiting, and the resolution of newly emergent errors. The culminating moment, the successful execution of `i686-elf-gcc` and `i686-elf-ld` without generating a torrent of diagnostic messages, felt akin to a pyrrhic victory. The Newlib C library served as an unsung partner in this endeavor, providing the necessary runtime environment, albeit at the cost of increased complexity. The [GNU toolchain documentation](https://www.gnu.org/software/binutils/) and [GCC documentation](https://gcc.gnu.org/onlinedocs/) were invaluable resources, although their complexity often matched the problem at hand.
+That meant downloading the binutils source, configuring it with `--target=i686-elf`, and waiting. Then downloading GCC, configuring it with `--target=i686-elf --disable-libssp --without-headers`, and waiting much longer.
 
-### **GRUB: An Expedition into Bootloader Forensics**
+The first attempts failed in every way you can imagine. Missing dependencies, wrong flags, linker errors. Fix one thing, rebuild, wait, new error. Repeat.
 
-The Alpine GRUB installation, while present, lacked the crucial `i386-pc` modules essential for generating a bootable ISO image. The resulting error message, now etched into my memory:
+When `i686-elf-gcc` and `i686-elf-ld` finally ran without spitting out a wall of errors, it didn't feel like winning. It felt like surviving. Newlib was in the mix too for the C library side, which worked but added its own pile of complexity. The [GNU toolchain documentation](https://www.gnu.org/software/binutils/) and [GCC documentation](https://gcc.gnu.org/onlinedocs/) helped, when I could understand them. They're about as complicated as the problem.
+
+## Then GRUB
+
+Alpine's GRUB didn't have the `i386-pc` modules, which you need to make a bootable ISO. I have seen this error enough times that I could recite it:
 
 ```sh
 grub-mkrescue: error: /usr/lib/grub/i386-pc not found
 ```
 
-This necessitated the compilation of GRUB *itself* from source. Navigating the GRUB build system, deciphering autoconf options, and overcoming dependency conflicts became the new operational paradigm. Extensive hours were dedicated to scrutinizing GRUB documentation, much of which appeared outdated or incomplete, and seeking guidance from online forums, particularly Stack Overflow. The eventual emergence of the `.mod` files within `/usr/local/lib/grub/i386-pc` represented a significant milestone. The `grub-mkrescue` command finally executed without complaint.
+So I compiled GRUB itself from source too. More autoconf options, more dependency fights, more docs that were either outdated or half missing, and a lot of Stack Overflow.
 
-### **That Initial 'X': A Pixel of Triumph**
+Eventually the `.mod` files showed up in `/usr/local/lib/grub/i386-pc`, and `grub-mkrescue` finally ran without complaining. I'm not proud of how happy that made me.
 
-The bootloader code itself was deliberately minimalistic. It was designed to load the kernel image into memory, write the character `'X'` to the upper-left corner of the screen using direct video memory access in VGA mode, and then transfer control to the `kernel_main` function.
+## The X
 
-Contrary to all expectations, it functioned as intended.
+The actual boot code was tiny on purpose. Load the kernel into memory, write an `'X'` to the top left corner of the screen by poking VGA video memory directly, then jump to `kernel_main`.
 
-Witnessing the appearance of that solitary, well-defined `'X'` upon booting QEMU, succeeded by the display of the message "Hello from kernel!", induced a feeling of elation. It represented the culmination of countless hours of frustration, rigorous debugging, and unwavering persistence. It was akin to establishing a direct, unmediated line of communication with the machine.
+I didn't expect it to work.
 
-### **Lessons Learned from the Abyss: Retrospection and Regret**
+It worked.
 
-- **Avoid Alpine for OSDev unless thoroughly prepared for a demanding challenge.** While a versatile distribution, it is not ideally suited for novice kernel developers building from scratch.
-- **Kernel development is relatively straightforward; the toolchain setup is the primary hurdle.** Kernel panics are manageable; compiler errors are the true adversaries.
-- **Nested virtualization is theoretically intriguing, but debugging across multiple layers is problematic.** Consider a simplified VM configuration.
-- **Compiling GRUB from source develops character and potentially induces trauma.**
-- **The ultimate success is rewarding.** The experience is often worth the hardship.
+QEMU booted, there was the `'X'`, and then "Hello from kernel!" right after it. After all those hours of fighting compilers, seeing one character on the screen felt ridiculous and amazing at the same time. Nothing between me and the machine.
+
+## What I'd tell myself before starting
+
+Don't use Alpine for OSDev unless you want the hard mode. It's a fine distro. It's just not where a beginner should be building a kernel from scratch.
+
+The kernel isn't the hard part. The toolchain is. Kernel panics I can deal with. Compiler errors are the actual enemy.
+
+Skip the nested VMs. One layer is plenty to debug.
+
+Compiling GRUB from source builds character, and possibly trauma.
+
+And yeah, the 'X' was worth it.
