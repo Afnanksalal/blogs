@@ -1,0 +1,126 @@
+---
+import { render } from "astro:content";
+import Base from "../layouts/Base.astro";
+import { SITE, PERSON_ID, person } from "../lib/site";
+import { getPosts, describe, readingMinutes, formatDate, isoDate, type Post } from "../lib/posts";
+
+export async function getStaticPaths() {
+  const posts = await getPosts();
+  return posts.map((post, i) => ({
+    params: { slug: post.id },
+    props: { post, newer: posts[i - 1], older: posts[i + 1] },
+  }));
+}
+
+interface Props {
+  post: Post;
+  newer?: Post;
+  older?: Post;
+}
+
+const { post, newer, older } = Astro.props;
+const { Content } = await render(post);
+const description = describe(post);
+const url = `${SITE.url}/${post.id}/`;
+const published = post.data.date.toISOString();
+const modified = (post.data.updated ?? post.data.date).toISOString();
+const usesMath = /\$\$|\$[^$\n]+\$/.test(post.body ?? "");
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@graph": [
+    person,
+    {
+      "@type": "BlogPosting",
+      "@id": `${url}#article`,
+      mainEntityOfPage: url,
+      url,
+      headline: post.data.title,
+      description,
+      image: `${SITE.url}/og/${post.id}.png`,
+      datePublished: published,
+      dateModified: modified,
+      keywords: post.data.tags.join(", "),
+      wordCount: (post.body ?? "").split(/\s+/).length,
+      timeRequired: `PT${readingMinutes(post)}M`,
+      inLanguage: "en",
+      author: { "@id": PERSON_ID },
+      publisher: { "@id": PERSON_ID },
+      isPartOf: { "@type": "Blog", "@id": `${SITE.url}/#blog`, name: SITE.name, url: `${SITE.url}/` },
+    },
+    {
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Notes", item: `${SITE.url}/` },
+        { "@type": "ListItem", position: 2, name: post.data.title, item: url },
+      ],
+    },
+  ],
+};
+---
+
+<Base
+  title={`${post.data.title} · Afnan K Salal`}
+  description={description}
+  path={`/${post.id}/`}
+  ogImage={`/og/${post.id}.png`}
+  ogImageAlt={`${post.data.title}, a note by Afnan K Salal`}
+  type="article"
+  publishedTime={published}
+  modifiedTime={modified}
+  tags={post.data.tags}
+  jsonLd={jsonLd}
+  katex={usesMath}
+>
+  <article class="article">
+    <a class="back-link" href="/">all notes</a>
+    <header class="article-header">
+      <p class="margin-note">a note from {post.data.date.getUTCFullYear()}</p>
+      <h1>{post.data.title}</h1>
+      <p class="meta">
+        <time datetime={isoDate(post.data.date)}>{formatDate(post.data.date)}</time>
+        <span>{readingMinutes(post)} min read</span>
+        <span>by <a href={SITE.portfolio} rel="author">Afnan K Salal</a></span>
+      </p>
+    </header>
+    <div class="prose">
+      <Content />
+    </div>
+    {
+      post.data.tags.length > 0 && (
+        <ul class="tags" aria-label="Tags">
+          {post.data.tags.map((tag) => (
+            <li>{tag}</li>
+          ))}
+        </ul>
+      )
+    }
+    <aside class="article-end">
+      <p class="margin-note">thanks for reading</p>
+      <p>
+        If something here helped, broke, or made you curious, I'd like to hear about it:{" "}
+        <a class="email" href={`mailto:${SITE.email}`}>{SITE.email}</a>. More of what I make is on{" "}
+        <a class="email" href={SITE.portfolio}>my portfolio</a>, and everything else is on{" "}
+        <a class="email" href={SITE.links}>my links page</a>.
+      </p>
+      <nav class="post-nav" aria-label="More notes">
+        {
+          older && (
+            <a class="older" href={`/${older.id}/`}>
+              <span>← older</span>
+              <h3>{older.data.title}</h3>
+            </a>
+          )
+        }
+        {
+          newer && (
+            <a class="next" href={`/${newer.id}/`}>
+              <span>newer →</span>
+              <h3>{newer.data.title}</h3>
+            </a>
+          )
+        }
+      </nav>
+    </aside>
+  </article>
+</Base>
